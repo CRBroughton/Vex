@@ -2,7 +2,7 @@ name: update flake lock
 
 on:
   schedule:
-    - cron: "0 7 * * 1" # weekly, Monday 7am UTC
+    - cron: "16 7 * * 1" # weekly, Monday 7:16am UTC (off-hour, avoid runner congestion)
   workflow_dispatch:
 
 permissions:
