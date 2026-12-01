@@ -17,6 +17,7 @@
           inherit self;
           hostname = "demo";
           users = [ "demo" ];
+          externalModules = [ vex.nixosModules.ai ];
           stateVersion = "25.05";
         };
 
@@ -24,6 +25,7 @@
           inherit self;
           hostname = "vm";
           users = [ "demo" ];
+          externalModules = [ vex.nixosModules.ai ];
           stateVersion = "25.05";
         };
 
@@ -31,6 +33,7 @@
           inherit self;
           hostname = "iso";
           users = [ "demo" ];
+          externalModules = [ vex.nixosModules.ai ];
           stateVersion = "25.05";
         };
       };
@@ -39,6 +42,7 @@
         demo = vex.lib.mkUser {
           inherit self;
           user = "demo";
+          externalModules = [ vex.homeModules.ai ];
           stateVersion = "25.05";
         };
 

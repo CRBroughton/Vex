@@ -32,7 +32,6 @@ inputs.home-manager.lib.homeManagerConfiguration {
   modules =
     (optionalImportTree ../../modules/home/core)
     ++ (lib.optionals isLinux (optionalImportTree ../../modules/home/desktop))
-    ++ (optionalImportTree ../../modules/home/ai)
     ++ [ (usersDir + "/${user}") ]
     ++ (optionalImportTree (usersDir + "/${user}/modules"))
     ++ [ { home.stateVersion = stateVersion; } ]

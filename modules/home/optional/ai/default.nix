@@ -8,7 +8,7 @@
 let
   cfg = config.vex.ai;
 
-  pi-coding-agent = pkgs.callPackage ../../../pkgs/pi-coding-agent { };
+  pi-coding-agent = pkgs.callPackage ../../../../pkgs/pi-coding-agent { };
 
   settingsJson = pkgs.writeText "vex-pi-settings.json" (
     builtins.toJSON {

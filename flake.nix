@@ -69,12 +69,23 @@
       # Opt-in NixOS modules. Kept out of mkHost's auto-imports so hosts that
       # don't use them never fetch or evaluate their upstream inputs.
       nixosModules = {
+        # Ollama on the system, plus Pi for every home-manager user on the host.
+        ai = {
+          imports = [ ./modules/system/optional/ai.nix ];
+          home-manager.sharedModules = [ ./modules/home/optional/ai ];
+        };
+
         media = {
           imports = [
             inputs.nixarr.nixosModules.default
             ./modules/system/optional/media.nix
           ];
         };
+      };
+
+      # Opt-in home-manager modules for standalone Vex (mkUser).
+      homeModules = {
+        ai = ./modules/home/optional/ai;
       };
 
       templates = {
