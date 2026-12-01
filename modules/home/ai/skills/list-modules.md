@@ -11,6 +11,10 @@ more `options.vex.*` blocks:
 - `modules/system/core/` — always-on NixOS system modules
 - `modules/system/services/` — opt-in NixOS services (e.g. `vex.autoUpgrade`, `vex.ai`)
 - `modules/system/desktop/` — opt-in desktop sessions (e.g. `vex.desktop.niri`)
+- `modules/system/optional/` — **not** auto-discovered. Heavier modules
+  (e.g. `vex.media`) exported as `vex.nixosModules.<name>`; a host must add
+  them to `externalModules` in its `mkHost` call before their `vex.*`
+  options exist. See `modules/system/optional/README.md`.
 - `modules/home/core/` — always-on home-manager modules (e.g. `vex.shell`, `vex.git`, `vex.devenv`)
 - `modules/home/desktop/` — home-manager side of desktop sessions
 - `modules/home/ai/` — this module
@@ -24,4 +28,7 @@ To list what's **enabled** for the current user: read their config file
 repo's own playground, `playground/users/test/default.nix` and
 `playground/hosts/test/default.nix`) and report which `vex.*` options are
 explicitly set, noting that modules under `*/core` are enabled by default
-(`enable = true` by default) even if not explicitly set.
+(`enable = true` by default) even if not explicitly set. For optional
+modules, also check the host's `mkHost` call in `flake.nix` for
+`externalModules = [ vex.nixosModules.<name> ]` — without it the module
+isn't loaded at all.

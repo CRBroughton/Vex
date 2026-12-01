@@ -33,6 +33,10 @@
       url = "github:Lassulus/wrappers";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nixarr = {
+      url = "github:rasmus-kirk/nixarr";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -61,6 +65,17 @@
     )
     // {
       inherit lib osLib;
+
+      # Opt-in NixOS modules. Kept out of mkHost's auto-imports so hosts that
+      # don't use them never fetch or evaluate their upstream inputs.
+      nixosModules = {
+        media = {
+          imports = [
+            inputs.nixarr.nixosModules.default
+            ./modules/system/optional/media.nix
+          ];
+        };
+      };
 
       templates = {
         typescript = {

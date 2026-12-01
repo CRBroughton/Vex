@@ -321,6 +321,10 @@ vex.autoUpgrade = {
 };
 ```
 
+### Optional Modules — VexOS only, opt-in
+
+Heavier modules (e.g. the `vex.media` media server) live in [`modules/system/optional/`](modules/system/optional/) and are not auto-imported. See that folder's README for each module's options and how to opt in.
+
 ---
 
 ## Templates

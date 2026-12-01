@@ -7,7 +7,10 @@ description: Explain what a vex.* option does, where it's defined, and what it c
 
 Vex options all live under the `vex.*` namespace and are defined as NixOS or
 home-manager modules under `modules/system/` and `modules/home/`, each in
-its own `*/core`, `*/services`, or `*/desktop` subdirectory.
+its own `*/core`, `*/services`, or `*/desktop` subdirectory. Opt-in
+heavier modules (e.g. `vex.media`) live in `modules/system/optional/`,
+are documented in that folder's `README.md`, and only exist on a host that
+lists `vex.nixosModules.<name>` in its `mkHost` `externalModules`.
 
 To explain an option:
 

@@ -13,7 +13,10 @@ observed in this repo before speculating:
   (`modules/system/...`) and home-manager (`modules/home/...`); a system
   option like `vex.autoUpgrade` cannot be set in a home-manager-only file,
   and vice versa. Check where the option is actually defined and where
-  it's being set.
+  it's being set. If the option is defined under
+  `modules/system/optional/` (e.g. `vex.media`), the host is missing
+  `externalModules = [ vex.nixosModules.<name> ]` in its `mkHost` call —
+  optional modules are not auto-imported.
 - **`Path '...' in the repository "..." is not tracked by Git`** — Nix
   flakes only see git-tracked files. Run `git add <path>` on the new file
   and retry.
