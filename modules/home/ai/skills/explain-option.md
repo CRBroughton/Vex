@@ -26,8 +26,8 @@ To explain an option:
    often more informative than the option's one-line description.
 4. Check whether the option is currently set in the user's own config
    (typically `users/<name>/default.nix` or `hosts/<name>/default.nix` for
-   a real deployment, or `playground/users/test/default.nix` /
-   `playground/hosts/test/default.nix` in this repo's own playground).
+   a real deployment, or `playground/users/demo/default.nix` /
+   `playground/hosts/demo/default.nix` in this repo's own playground).
 
 Report: what the option does, its type/default, and whether it's currently
 enabled for this user/host.

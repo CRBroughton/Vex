@@ -25,8 +25,8 @@ description.
 
 To list what's **enabled** for the current user: read their config file
 (e.g. `users/<name>/default.nix`, `hosts/<name>/default.nix`, or in this
-repo's own playground, `playground/users/test/default.nix` and
-`playground/hosts/test/default.nix`) and report which `vex.*` options are
+repo's own playground, `playground/users/demo/default.nix` and
+`playground/hosts/demo/default.nix`) and report which `vex.*` options are
 explicitly set, noting that modules under `*/core` are enabled by default
 (`enable = true` by default) even if not explicitly set. For optional
 modules, also check the host's `mkHost` call in `flake.nix` for
