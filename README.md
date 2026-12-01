@@ -256,28 +256,6 @@ programs.nvf.settings.vim.languages = {
 
 ---
 
-### AI Assistant (`vex.ai`)
-
-A local AI coding assistant: [Pi](https://pi.dev) configured against a locally-running [Ollama](https://ollama.com) model. Split across both flavours — the system side runs the Ollama service, the home side installs and configures Pi.
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `vex.ai.enable` | bool | `false` | Enable (system: Ollama service; home: Pi + skills). |
-| `vex.ai.model` | string | `"qwen2.5-coder:7b"` | Ollama model to load/use. Keep the system and home values in sync. |
-| `vex.ai.port` | port | `11434` | Port the local Ollama service listens on. |
-
-VexOS hosts need both halves enabled — Ollama on the system, Pi on the user:
-
-```nix
-# hosts/my-machine/default.nix
-vex.ai.enable = true;
-
-# users/craig/default.nix
-vex.ai.enable = true;
-```
-
----
-
 ### Desktop (`vex.desktop`) — VexOS only
 
 A niri-based desktop session: [niri](https://github.com/YaLTeR/niri) (scrollable-tiling Wayland compositor) plus [noctalia](https://github.com/noctalia-dev/noctalia) (bar, launcher, control center, lock screen, wallpaper theming). `vex.desktop.enable` turns both on together, at both the system and home level.
@@ -321,9 +299,9 @@ vex.autoUpgrade = {
 };
 ```
 
-### Optional Modules — VexOS only, opt-in
+### Optional Modules — opt-in
 
-Heavier modules (e.g. the `vex.media` media server) live in [`modules/system/optional/`](modules/system/optional/) and are not auto-imported. See that folder's README for each module's options and how to opt in.
+Heavier modules — the `vex.ai` assistant and the `vex.media` media server — live in [`modules/system/optional/`](modules/system/optional/) (home halves in [`modules/home/optional/`](modules/home/optional/)) and are not auto-imported. See [that folder's README](modules/system/optional/README.md) for each module's options and how to opt in.
 
 ---
 

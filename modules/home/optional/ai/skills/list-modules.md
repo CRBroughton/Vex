@@ -9,15 +9,18 @@ Vex modules are auto-discovered directory trees, each file defining one or
 more `options.vex.*` blocks:
 
 - `modules/system/core/` — always-on NixOS system modules
-- `modules/system/services/` — opt-in NixOS services (e.g. `vex.autoUpgrade`, `vex.ai`)
+- `modules/system/services/` — opt-in NixOS services (e.g. `vex.autoUpgrade`)
 - `modules/system/desktop/` — opt-in desktop sessions (e.g. `vex.desktop.niri`)
 - `modules/system/optional/` — **not** auto-discovered. Heavier modules
-  (e.g. `vex.media`) exported as `vex.nixosModules.<name>`; a host must add
+  (e.g. `vex.ai`, `vex.media`) exported as `vex.nixosModules.<name>`; a host must add
   them to `externalModules` in its `mkHost` call before their `vex.*`
   options exist. See `modules/system/optional/README.md`.
 - `modules/home/core/` — always-on home-manager modules (e.g. `vex.shell`, `vex.git`, `vex.devenv`)
 - `modules/home/desktop/` — home-manager side of desktop sessions
-- `modules/home/ai/` — this module
+- `modules/home/optional/` — **not** auto-discovered. Home side of optional
+  modules (e.g. `modules/home/optional/ai/`, this module), exported as
+  `vex.homeModules.<name>` for standalone `mkUser`, and pulled in
+  automatically on VexOS by the matching `vex.nixosModules.<name>`.
 
 To list what's **available**: grep every `.nix` file under `modules/` for
 `options.vex.` and report the option namespace plus its one-line

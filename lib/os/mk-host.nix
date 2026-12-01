@@ -42,8 +42,7 @@ inputs.nixpkgs.lib.nixosSystem {
             inherit inputs;
           };
           sharedModules =
-            (optionalImportTree ../../modules/home/core)
-            ++ (optionalImportTree ../../modules/home/desktop);
+            (optionalImportTree ../../modules/home/core) ++ (optionalImportTree ../../modules/home/desktop);
           users = lib.genAttrs users (
             user:
             let
