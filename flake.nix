@@ -81,6 +81,11 @@
             ./modules/system/optional/media.nix
           ];
         };
+
+        # Fleet server: signed binary cache for the fleet's machines.
+        server = {
+          imports = [ ./modules/system/optional/server.nix ];
+        };
       };
 
       # Opt-in home-manager modules for standalone Vex (mkUser).

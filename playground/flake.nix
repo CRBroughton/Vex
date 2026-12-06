@@ -29,6 +29,14 @@
           stateVersion = "25.05";
         };
 
+        server = vex.osLib.mkHost {
+          inherit self;
+          hostname = "server";
+          users = [ ];
+          externalModules = [ vex.nixosModules.server ];
+          stateVersion = "25.05";
+        };
+
         iso = vex.osLib.mkHost {
           inherit self;
           hostname = "iso";

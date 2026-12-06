@@ -25,6 +25,7 @@ craig = vex.lib.mkUser {
 |--------|-------|------|
 | AI Assistant (`vex.ai`) | `vex.nixosModules.ai` | `vex.homeModules.ai` |
 | Media Server (`vex.media`) | `vex.nixosModules.media` | — |
+| Fleet Server (`vex.server`) | `vex.nixosModules.server` | — |
 
 ## AI Assistant (`vex.ai`)
 
@@ -78,3 +79,32 @@ vex.media = {
 ```
 
 First run: open Seerr once, sign in with Jellyfin, and add Sonarr/Radarr with their API keys. Anything beyond these options can be set directly under `nixarr.*`.
+
+## Fleet Server (`vex.server`) — VexOS only
+
+The Vex fleet server. For now it is a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)) that the fleet's machines download prebuilt systems from, reachable over Tailscale only.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.server.enable` | bool | `false` | Enable the fleet server. |
+| `vex.server.cache.port` | port | `5000` | Port the cache listens on. |
+| `vex.server.cache.listenAddress` | string | `"[::]"` | Address the cache binds to. The firewall limits who can reach it. |
+| `vex.server.cache.signKeyFile` | string | `null` | Absolute path to the cache's secret signing key on the server (e.g. an agenix secret). Required. |
+| `vex.server.cache.allowedInterfaces` | list | `["tailscale0"]` | Interfaces the cache port is opened on. |
+
+Generate a signing key once, keep the secret half in agenix, and give the public half to every machine that should trust the cache:
+
+```bash
+nix key generate-secret --key-name vex-cache-1 > vex-cache-key
+nix key convert-secret-to-public < vex-cache-key   # vex-cache-1:… (public)
+```
+
+```nix
+# hosts/server/default.nix
+vex.server = {
+  enable = true;
+  cache.signKeyFile = config.age.secrets.vex-cache-key.path; # keep it out of the Nix store
+};
+```
+
+Check it from another machine on the tailnet: `curl http://server:5000/nix-cache-info`.

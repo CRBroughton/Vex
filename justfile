@@ -56,6 +56,10 @@ test-home-darwin:
 test-os:
     cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run
 
+# Build the fleet server host, evaluation only (proves vex.server evaluates)
+test-os-server:
+    cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run
+
 # Format all Nix files
 fmt:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt {} +
@@ -88,6 +92,7 @@ ci:
     just check
     just test-home
     just test-os
+    just test-os-server
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -98,6 +103,7 @@ ci-check:
     just check
     just test-home
     just test-os
+    just test-os-server
     just test-home-darwin
 
 # Update flake inputs
