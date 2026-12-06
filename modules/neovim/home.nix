@@ -9,7 +9,7 @@ let
   cfg = config.vex.neovim;
 in
 {
-  imports = [ inputs.nvf.homeManagerModules.default ];
+  imports = [ inputs.nvf.homeModules.default ];
 
   options.vex.neovim = {
     enable = lib.mkEnableOption "Neovim, configured via nvf (https://github.com/notashelf/nvf)";
