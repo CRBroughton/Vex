@@ -282,6 +282,8 @@ vex.desktop.enable = true;
 
 Scheduled, unattended `nixos-rebuild` upgrades from your own config repo.
 
+> **Deprecated:** use `vex.agent` (see [optional modules](modules/system/optional/README.md#fleet-agent-vexagent--vexos-only)), which deploys on every push and can download from the fleet server's cache. The two cannot be enabled together.
+
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `vex.autoUpgrade.enable` | bool | `false` | Enable scheduled upgrades. |

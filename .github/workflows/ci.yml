@@ -33,7 +33,7 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-os
 
-  # Proves the fleet server module (vex.server) evaluates
+  # Proves the fleet modules (vex.server, vex.agent) evaluate
   test-os-server:
     runs-on: ubuntu-latest
     steps:

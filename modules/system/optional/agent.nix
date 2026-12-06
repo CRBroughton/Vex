@@ -1,0 +1,116 @@
+{ config, lib, ... }:
+
+let
+  cfg = config.vex.agent;
+  cacheSet = cfg.cache.url != null;
+in
+{
+  options.vex.agent = {
+    enable = lib.mkEnableOption "the Vex fleet agent (pull-based deploys from the fleet repo, via comin)";
+
+    repo = lib.mkOption {
+      type = lib.types.str;
+      example = "https://github.com/yourname/fleet.git";
+      description = "Git URL of the fleet repo. The agent deploys `nixosConfigurations.<networking.hostName>` from it.";
+    };
+
+    branch = lib.mkOption {
+      type = lib.types.str;
+      default = "main";
+      description = "Branch to follow. Point a host that needs approval at its own branch (e.g. `parents`) and merge into it to deploy.";
+    };
+
+    operation = lib.mkOption {
+      type = lib.types.enum [
+        "switch"
+        "boot"
+      ];
+      default = "switch";
+      description = "`switch` applies a new system straight away; `boot` applies it on the next reboot, so nothing changes under someone mid-use.";
+    };
+
+    pollInterval = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 60;
+      description = "Seconds between checks of the fleet repo.";
+    };
+
+    auth = {
+      sshDeployKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/agenix/fleet-deploy-key";
+        description = "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store.";
+      };
+
+      accessTokenFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/agenix/fleet-token";
+        description = "Absolute path to a file holding an access token for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store.";
+      };
+    };
+
+    allowedSignersFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/etc/vex/allowed_signers";
+      description = "OpenSSH allowed-signers file. When set, only commits signed by a listed key are deployed.";
+    };
+
+    cache = {
+      url = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "http://server:5000";
+        description = "URL of the fleet server's binary cache (vex.server), so this machine downloads prebuilt paths instead of building them.";
+      };
+
+      publicKey = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "vex-cache-1:AAAA…";
+        description = "Public key of the fleet server's cache. Required with `cache.url`; nothing unsigned by it is trusted.";
+      };
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = !config.vex.autoUpgrade.enable;
+        message = "vex.agent and vex.autoUpgrade both switch the system; enable only one (vex.agent replaces vex.autoUpgrade).";
+      }
+      {
+        assertion = (cfg.cache.url == null) == (cfg.cache.publicKey == null);
+        message = "vex.agent.cache.url and vex.agent.cache.publicKey must be set together.";
+      }
+    ];
+
+    services.comin = {
+      enable = true;
+      remotes = [
+        {
+          name = "origin";
+          url = cfg.repo;
+          branches.main = {
+            name = cfg.branch;
+            inherit (cfg) operation;
+          };
+          poller.period = cfg.pollInterval;
+          auth = {
+            ssh_deploy_key_path = lib.mkIf (cfg.auth.sshDeployKeyFile != null) cfg.auth.sshDeployKeyFile;
+            access_token_path = lib.mkIf (cfg.auth.accessTokenFile != null) cfg.auth.accessTokenFile;
+          };
+        }
+      ];
+      sshAllowedSignersPath = cfg.allowedSignersFile;
+    };
+
+    # contrib: nix.substituters. Written directly until vex.core.nix exists.
+    nix.settings = lib.mkIf cacheSet {
+      substituters = [ cfg.cache.url ];
+      trusted-public-keys = [ cfg.cache.publicKey ];
+    };
+  };
+}

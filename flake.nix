@@ -38,6 +38,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flake-utils.url = "github:numtide/flake-utils";
+    comin = {
+      url = "github:nlewo/comin";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -85,6 +89,15 @@
         # Fleet server: signed binary cache for the fleet's machines.
         server = {
           imports = [ ./modules/system/optional/server.nix ];
+        };
+
+        # Fleet agent: pull-based deploys from the fleet repo (comin), trusting
+        # the fleet server's cache.
+        agent = {
+          imports = [
+            inputs.comin.nixosModules.comin
+            ./modules/system/optional/agent.nix
+          ];
         };
       };
 

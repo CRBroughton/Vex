@@ -56,7 +56,7 @@ test-home-darwin:
 test-os:
     cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run
 
-# Build the fleet server host, evaluation only (proves vex.server evaluates)
+# Build the fleet server host, evaluation only (proves vex.server and vex.agent evaluate)
 test-os-server:
     cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run
 

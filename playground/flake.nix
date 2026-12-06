@@ -33,7 +33,10 @@
           inherit self;
           hostname = "server";
           users = [ ];
-          externalModules = [ vex.nixosModules.server ];
+          externalModules = [
+            vex.nixosModules.server
+            vex.nixosModules.agent
+          ];
           stateVersion = "25.05";
         };
 

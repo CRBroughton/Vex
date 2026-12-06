@@ -26,6 +26,7 @@ craig = vex.lib.mkUser {
 | AI Assistant (`vex.ai`) | `vex.nixosModules.ai` | `vex.homeModules.ai` |
 | Media Server (`vex.media`) | `vex.nixosModules.media` | — |
 | Fleet Server (`vex.server`) | `vex.nixosModules.server` | — |
+| Fleet Agent (`vex.agent`) | `vex.nixosModules.agent` | — |
 
 ## AI Assistant (`vex.ai`)
 
@@ -108,3 +109,36 @@ vex.server = {
 ```
 
 Check it from another machine on the tailnet: `curl http://server:5000/nix-cache-info`.
+
+## Fleet Agent (`vex.agent`) — VexOS only
+
+Pull-based deploys: the machine watches the fleet repo and switches to `nixosConfigurations.<networking.hostName>` whenever the followed branch changes, via [comin](https://github.com/nlewo/comin). With `cache.url` set it downloads prebuilt paths from the fleet server instead of building them. Replaces `vex.autoUpgrade`; enabling both is an error.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.agent.enable` | bool | `false` | Enable the agent. |
+| `vex.agent.repo` | string | — | Git URL of the fleet repo. Required. |
+| `vex.agent.branch` | string | `"main"` | Branch to follow. Give a host that needs approval its own branch and merge into it to deploy. |
+| `vex.agent.operation` | `"switch"` \| `"boot"` | `"switch"` | `boot` applies the new system on the next reboot. |
+| `vex.agent.pollInterval` | int | `60` | Seconds between checks. |
+| `vex.agent.auth.sshDeployKeyFile` | string | `null` | SSH deploy key for a private repo (e.g. an agenix secret path). |
+| `vex.agent.auth.accessTokenFile` | string | `null` | Access token file for a private repo. Set at most one of the two. |
+| `vex.agent.allowedSignersFile` | string | `null` | OpenSSH allowed-signers file; only commits signed by a listed key are deployed. |
+| `vex.agent.cache.url` | string | `null` | The fleet server's cache, e.g. `http://server:5000`. |
+| `vex.agent.cache.publicKey` | string | `null` | The cache's public key. Required with `cache.url`. |
+
+```nix
+# hosts/parents/default.nix
+vex.agent = {
+  enable = true;
+  repo = "https://github.com/yourname/fleet.git";
+  branch = "parents";   # deploy by merging main into parents
+  operation = "boot";   # never switch under someone mid-use
+  cache = {
+    url = "http://server:5000";
+    publicKey = "vex-cache-1:…";
+  };
+};
+```
+
+comin also follows a `testing-<hostname>` branch, which it applies with `test` (until reboot). Anyone who can push to the fleet repo can use it, so set `allowedSignersFile` on hosts where deploys need approval.
