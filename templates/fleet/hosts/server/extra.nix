@@ -3,9 +3,9 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  # For the first deploy (nixos-rebuild --target-host); afterwards the
-  # agent deploys from git.
+  # For installs and manual access; day to day the agent deploys from git.
   services.openssh.enable = true;
+  users.users.root.openssh.authorizedKeys.keys = import ../../secrets/admins.nix;
 
   age.secrets = {
     cache-key.file = ../../secrets/cache-key.age;

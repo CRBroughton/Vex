@@ -75,18 +75,9 @@ test-data:
 # VM test: fleet server cache -> agent substitution, signature check, firewall (needs KVM; also run by `check`)
 test-vm:
     nix build .#checks.x86_64-linux.fleet-cache -L
-# Instantiate the fleet template against this checkout and build both machines (no IFD)
+# Run the fleet template as a user would: host keys, secret recipients, both machines build
 test-fleet-template:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    repo=$PWD; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-    cp -r templates/fleet/. "$tmp" && cd "$tmp" && chmod -R u+w .
-    touch secrets/cache-key.age secrets/tailscale-key.age   # stand-ins for real secrets
-    git init -q && git add -A
-    for host in server desktop; do
-      nix build ".#nixosConfigurations.$host.config.system.build.toplevel" --dry-run --option allow-import-from-derivation false \
-        --override-input vex "git+file://$repo" --no-write-lock-file
-    done
+    tests/fleet-template.sh
 
 # Report writes each module makes outside its vex.* namespace (report-only, see checker/)
 check-isolation:

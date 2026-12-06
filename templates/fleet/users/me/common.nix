@@ -11,8 +11,7 @@
     shell = pkgs.fish;
     # Change on first login with `passwd`.
     initialPassword = "changeme";
-    openssh.authorizedKeys.keys = [
-      # "ssh-ed25519 AAAA... me@laptop"
-    ];
+    # The fleet admins (secrets/admins.nix) can log in.
+    openssh.authorizedKeys.keys = import ../../secrets/admins.nix;
   };
 }

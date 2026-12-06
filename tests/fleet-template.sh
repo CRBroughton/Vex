@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Instantiates templates/fleet against this checkout, as a user would, and
+# checks the host-key and secrets workflow with a throwaway admin key:
+#
+#   - `just new-host` writes host-key.pub and an admins-only private key;
+#   - secrets.nix gives the cache key to fleet servers only and the
+#     Tailscale key to every host, including hosts added later (rekey);
+#   - `just _host-files` (what `just install` hands nixos-anywhere)
+#     decrypts the right key and refuses a mismatched one;
+#   - both machines build (dry run, no IFD).
+#
+# Needs: nix, just, ssh-keygen. Run from the repo root: just test-fleet-template
+set -euo pipefail
+
+repo=$PWD
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+cp -r templates/fleet/. "$tmp/fleet"
+cd "$tmp/fleet"
+chmod -R u+w .
+
+pass() { echo "ok: $*"; }
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+# Run the template's recipes with the throwaway admin key.
+j() { AGENIX_IDENTITY="$tmp/admin" just "$@"; }
+agenix() { nix run github:ryantm/agenix -- "$@"; }
+
+ssh-keygen -q -t ed25519 -N "" -C admin -f "$tmp/admin"
+printf '[ "%s" ]\n' "$(cut -d' ' -f1,2 "$tmp/admin.pub")" >secrets/admins.nix
+
+# server first, its secrets, then desktop: adding desktop must rekey them.
+j new-host server
+printf 'tskey-auth-test\n' | (cd secrets && agenix -e tailscale-key.age)
+j cache-key >/dev/null
+j new-host desktop
+
+for h in server desktop; do
+  [ -f "hosts/$h/host-key.pub" ] && [ -f "secrets/hosts/$h.age" ] || fail "$h: host key files missing"
+done
+pass "new-host wrote host-key.pub and secrets/hosts/<name>.age"
+
+j new-host server 2>/dev/null && fail "new-host overwrote an existing host key"
+pass "new-host refuses to replace a host key"
+
+# What `just install` would put on each machine.
+for h in server desktop; do j _host-files "$h" "$tmp/files-$h" >/dev/null; done
+key() { echo "$tmp/files-$1/etc/ssh/ssh_host_ed25519_key"; }
+[ "$(stat -c %a "$(key server)")" = 600 ] || fail "host key is not mode 600"
+pass "_host-files extracts a matching, private host key"
+
+can_read() { (cd secrets && agenix -d "$2" -i "$(key "$1")") >/dev/null 2>&1; }
+can_read server cache-key.age || fail "server cannot read cache-key"
+can_read desktop cache-key.age && fail "desktop can read cache-key"
+can_read desktop tailscale-key.age || fail "desktop (added later) cannot read tailscale-key"
+can_read server tailscale-key.age || fail "server cannot read tailscale-key"
+can_read server hosts/desktop.age && fail "a host can read another host's key"
+pass "recipients: cache-key servers only, tailscale-key every host, host keys admins only"
+
+cp hosts/desktop/host-key.pub hosts/server/host-key.pub
+j _host-files server "$tmp/bad" 2>/dev/null && fail "_host-files accepted a mismatched key"
+pass "_host-files refuses a key that does not match host-key.pub"
+cp "$tmp/files-server/etc/ssh/ssh_host_ed25519_key.pub" hosts/server/host-key.pub
+
+git init -q && git add -A
+for host in server desktop; do
+  nix build ".#nixosConfigurations.$host.config.system.build.toplevel" --dry-run \
+    --option allow-import-from-derivation false \
+    --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null
+done
+pass "server and desktop build (dry run)"

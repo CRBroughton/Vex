@@ -1,12 +1,4 @@
-# Placeholder. On the machine, replace this file with the output of:
-#   nixos-generate-config --show-hardware-config
-{
-  fileSystems."/" = {
-    device = "/dev/disk/by-label/nixos";
-    fsType = "ext4";
-  };
-  fileSystems."/boot" = {
-    device = "/dev/disk/by-label/boot";
-    fsType = "vfat";
-  };
-}
+# Overwritten by `just install` (nixos-anywhere --generate-hardware-config).
+# Filesystems come from disk.nix, so this only holds kernel modules and
+# similar hardware details.
+{ }
