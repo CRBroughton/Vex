@@ -42,6 +42,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runNew(args[1:], stdin, stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "add", "remove", "set", "unset":
+		return runEdit(args[0], args[1:], stdout, stderr)
+	case "list":
+		return runList(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -59,6 +63,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  vex new <template> [directory]   start a project from a template")
 	fmt.Fprintf(w, "      templates: %s\n", strings.Join(templates, ", "))
 	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, editUsage)
 }
 
 func runNew(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

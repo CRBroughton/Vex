@@ -119,3 +119,14 @@ func keys[V any](m map[string]V) []string {
 	sort.Strings(out)
 	return out
 }
+
+// ModulesOn returns the modules a vex.json lists, in file order.
+func ModulesOn(file *File) []string {
+	if file == nil || file.Doc == nil {
+		return nil
+	}
+	if mods := file.Doc.Object("modules"); mods != nil {
+		return mods.Keys()
+	}
+	return nil
+}

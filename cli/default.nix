@@ -1,4 +1,8 @@
-{ lib, buildGoModule }:
+{
+  lib,
+  buildGoModule,
+  git,
+}:
 
 buildGoModule {
   pname = "vex";
@@ -22,6 +26,9 @@ buildGoModule {
   vendorHash = null;
 
   subPackages = [ "cmd/vex" ];
+
+  # The publish tests drive real git repos.
+  nativeCheckInputs = [ git ];
 
   # Templates, module manifests and schemas are copied into the store and
   # their paths baked in, so vex works fully offline: no network fetch, no
