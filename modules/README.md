@@ -184,6 +184,8 @@ Check the cache from another machine on the tailnet: `curl http://server:5000/ni
 
 **If publishing breaks, deploy the server by hand.** With `waitForBuild` the server also deploys itself from `built/<server>`, so a builder that can't publish can't deliver its own fix either. Push the fix, then run `just deploy <server> you@<address>` (or `nixos-rebuild switch --flake .#<server> --target-host …`) once; from then on it updates itself again. `journalctl -u vex-build-fleet` shows publish errors, and a failed publish is retried every run.
 
+**Turning `waitForBuild` on takes effect after a successful deploy.** comin does not restart itself mid-switch; it picks up its new branch once the deploy that changed it succeeds. If that deploy failed, the agent keeps following the old branch until `sudo systemctl restart comin` (or a reboot); `sudo comin status` shows the branch it follows (`from origin/built/<host>`).
+
 ## Fleet Agent (`vex.agent`) — VexOS only
 
 Pull-based deploys: the machine watches the fleet repo and switches to `nixosConfigurations.<networking.hostName>` whenever the followed branch changes, via [comin](https://github.com/nlewo/comin). With `cache.url` set it downloads prebuilt paths from the fleet server instead of building them. Replaces `vex.autoUpgrade`; enabling both is an error.
