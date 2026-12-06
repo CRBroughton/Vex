@@ -120,6 +120,9 @@ in
         }
       ];
       sshAllowedSignersPath = cfg.allowedSignersFile;
+      # comin's Prometheus exporter listens on every address by default.
+      # Nothing in Vex scrapes it; keep it on the machine itself.
+      exporter.listen_address = lib.mkDefault "127.0.0.1";
     };
 
     vex.contrib.nix = lib.mkIf cacheSet {
