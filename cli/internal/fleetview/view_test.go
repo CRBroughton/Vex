@@ -1,0 +1,111 @@
+package fleetview
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/status"
+)
+
+const (
+	oldRev = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	newRev = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+var now = time.Date(2026, 12, 6, 22, 0, 0, 0, time.UTC)
+
+func done(rev string) status.Deployment {
+	return status.Deployment{Commit: rev, Status: "done", Operation: "switch"}
+}
+
+func comin(d status.Deployment) *status.Comin {
+	return &status.Comin{Deployment: d, Generation: status.Generation{Commit: d.Commit, EvalStatus: "evaluated", BuildStatus: "built"}}
+}
+
+func TestStates(t *testing.T) {
+	cases := []struct {
+		name    string
+		report  *status.Report
+		age     time.Duration
+		build   *hub.BuilderHost
+		state   State
+		summary string
+	}{
+		{"never reported", nil, 0, nil, Offline, "has never reported (set vex.agent.hubUrl)"},
+		{"silent", &status.Report{Comin: comin(done(newRev))}, 5 * time.Minute, nil, Offline, "offline: last report 5m ago"},
+		{"up to date", &status.Report{Comin: comin(done(newRev))}, 0, nil, OK, "up to date at 2222222"},
+		{"switching", &status.Report{Comin: &status.Comin{Deploying: true,
+			Deployment: status.Deployment{Commit: newRev, Status: "running", Operation: "switch"}}}, 0, nil, Busy, "switching to 2222222"},
+		{"deploy failed", &status.Report{Comin: &status.Comin{
+			Generation: status.Generation{Commit: newRev, EvalStatus: "evaluated", BuildStatus: "built"},
+			Deployment: status.Deployment{Commit: newRev, Status: "failed", Error: "switch-to-configuration exited 4\nmore"}},
+			History: []status.Deployment{done(oldRev)}}, 0, nil, Failed, "deploy of 2222222 failed: switch-to-configuration exited 4"},
+		{"failed units", &status.Report{Comin: comin(done(newRev)), FailedUnits: []string{"foo.service"}}, 0, nil, Failed, "failed units: foo.service"},
+		{"server building", &status.Report{Comin: comin(done(oldRev))}, 0,
+			&hub.BuilderHost{Rev: newRev, Result: "building"}, Waiting, "the server is building 2222222"},
+		{"built, about to deploy", &status.Report{Comin: comin(done(oldRev))}, 0,
+			&hub.BuilderHost{Rev: newRev, Result: "published"}, Waiting, "built 2222222; deploying within a minute"},
+		{"server build failed", &status.Report{Comin: comin(done(oldRev))}, 0,
+			&hub.BuilderHost{Rev: newRev, Result: "failed"}, Failed, "the server could not build 2222222; still on 1111111"},
+		{"needs reboot", &status.Report{Comin: comin(done(newRev)), NeedsReboot: true}, 0, nil, Attention, "needs a reboot"},
+		{"comin down", &status.Report{CominError: "comin: connection refused"}, 0, nil, Failed, "comin is not answering: comin: connection refused"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := hub.Store{Dir: t.TempDir()}
+			if tc.report != nil {
+				tc.report.Host = "desk"
+				writeJSON(t, filepath.Join(store.Dir, "reports", "desk.json"), hub.Stored{Report: tc.report, ReceivedAt: now.Add(-tc.age)})
+			} else {
+				// Known from the repo only.
+				if err := os.MkdirAll(filepath.Join(store.RepoDir(), "hosts", "desk"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(store.RepoDir(), "hosts", "desk", "host-key.pub"), []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b := hub.Builder{Main: newRev, Hosts: map[string]hub.BuilderHost{}}
+			if tc.build != nil {
+				b.Hosts["desk"] = *tc.build
+			}
+			builder := filepath.Join(t.TempDir(), "status.json")
+			writeJSON(t, builder, b)
+
+			v := Build(Source{Store: store, BuilderStatus: builder}, now)
+			if len(v.Hosts) != 1 {
+				t.Fatalf("hosts: %+v", v.Hosts)
+			}
+			h := v.Hosts[0]
+			if h.State != tc.state || h.Summary != tc.summary {
+				t.Fatalf("got %s %q, want %s %q", h.State.Name(), h.Summary, tc.state.Name(), tc.summary)
+			}
+		})
+	}
+}
+
+func TestVisibility(t *testing.T) {
+	store := hub.Store{Dir: t.TempDir()}
+	for _, h := range []string{"desk", "server"} {
+		writeJSON(t, filepath.Join(store.Dir, "reports", h+".json"), hub.Stored{Report: &status.Report{Host: h}, ReceivedAt: now})
+	}
+	v := Build(Source{Store: store, CanSee: func(h string) bool { return h == "desk" }}, now)
+	if len(v.Hosts) != 1 || v.Hosts[0].Name != "desk" {
+		t.Fatalf("a person saw a host they may not: %+v", v.Hosts)
+	}
+}
+
+func writeJSON(t *testing.T, path string, v any) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(v)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

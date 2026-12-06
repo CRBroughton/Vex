@@ -28,7 +28,7 @@ type Module struct {
 // Catalog is every module, by name.
 type Catalog struct {
 	Modules map[string]*Module
-	Schemas map[string]*jsonx.Object // host, user, manifest
+	Schemas map[string]*jsonx.Object // host, user, manifest, fleet
 }
 
 // Load reads every module under modulesDir and the schemas in schemaDir.
@@ -48,7 +48,7 @@ func Load(modulesDir, schemaDir string) (*Catalog, error) {
 		}
 		c.Modules[m.Name] = m
 	}
-	for _, name := range []string{"host", "user", "manifest"} {
+	for _, name := range []string{"host", "user", "manifest", "fleet"} {
 		s, err := readObject(filepath.Join(schemaDir, name+".schema.json"))
 		if err != nil {
 			return nil, err

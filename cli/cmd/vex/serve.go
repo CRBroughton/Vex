@@ -1,0 +1,257 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/CRBroughton/vex/cli/internal/access"
+	"github.com/CRBroughton/vex/cli/internal/fleet"
+	"github.com/CRBroughton/vex/cli/internal/fleetview"
+	"github.com/CRBroughton/vex/cli/internal/hub"
+)
+
+const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the dashboard):
+  status                                       every host you can see, and how it is doing
+  log [host]                                   the activity feed
+  list [target]                                modules on each host, or what one could have
+  add <target> <module> [option=value ...]     turn a module on
+  remove <target> <module>                     turn a module off
+  set <target> <module>.<option> <value>       set an option
+  unset <target> <module>.<option>             back to its default
+  whoami                                       who you are and what you may change
+Changes are committed to the fleet repo as you, built by the server, and
+deployed by each machine once built. <target> is a host or user:<name>.`
+
+// serveConfig is where vex serve finds the hub's state on the server.
+type serveConfig struct {
+	store         hub.Store
+	builderStatus string
+	socket        string
+}
+
+func newServeConfig(flags map[string]string) serveConfig {
+	return serveConfig{
+		store:         hub.Store{Dir: flagOr(flags, "state", "/var/lib/vex")},
+		builderStatus: flagOr(flags, "builder-status", "/var/lib/vex-builder/status.json"),
+		socket:        flagOr(flags, "socket", "/run/vex/hub.sock"),
+	}
+}
+
+func (c serveConfig) view(p *access.Person, events int) *fleetview.View {
+	return fleetview.Build(fleetview.Source{
+		Store: c.store, BuilderStatus: c.builderStatus, CanSee: p.CanSee, Events: events,
+	}, time.Now())
+}
+
+// runKeys is sshd's AuthorizedKeysCommand: for the vex user, every key in
+// fleet.json, each forced to `vex serve --as <person>`.
+func runKeys(args []string, stdout, stderr io.Writer) int {
+	flags, rest := splitFlags(args)
+	if len(rest) != 1 || rest[0] != flagOr(flags, "user", "vex") {
+		return 0 // sshd asks for every user; only vex logs in through fleet.json
+	}
+	people, err := access.Load(newServeConfig(flags).store.RepoDir())
+	if err != nil {
+		fmt.Fprintf(stderr, "vex keys: %v\n", err)
+		return 1
+	}
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "vex keys: %v\n", err)
+		return 1
+	}
+	for _, line := range people.AuthorizedKeys(self) {
+		fmt.Fprintln(stdout, line)
+	}
+	return 0
+}
+
+// runServe handles one SSH session: the forced command of a fleet.json key.
+func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	flags, rest := splitFlags(args)
+	name := flags["as"]
+	if name == "" && len(rest) > 0 {
+		name = rest[0]
+	}
+	cfg := newServeConfig(flags)
+	fail := func(err error) int { fmt.Fprintf(stderr, "error: %v\n", err); return 1 }
+	people, err := access.Load(cfg.store.RepoDir())
+	if err != nil {
+		return fail(err)
+	}
+	p, err := people.Person(name)
+	if err != nil {
+		return fail(err)
+	}
+
+	words, err := shellWords(os.Getenv("SSH_ORIGINAL_COMMAND"))
+	if err != nil {
+		return fail(err)
+	}
+	if len(words) == 0 {
+		if isTerminal(stdin) {
+			return runDashboard(cfg, p, stderr)
+		}
+		words = []string{"help"}
+	}
+	switch words[0] {
+	case "help", "-h", "--help":
+		fmt.Fprintln(stdout, serveHelp)
+	case "status":
+		cfg.view(p, 0).WriteStatus(stdout)
+	case "log", "events":
+		v := cfg.view(p, 200)
+		if len(words) > 1 {
+			kept := v.Events[:0]
+			for _, e := range v.Events {
+				if e.Host == words[1] {
+					kept = append(kept, e)
+				}
+			}
+			v.Events = kept
+		}
+		v.WriteEvents(stdout)
+	case "whoami":
+		what := "hosts " + strings.Join(p.Hosts, ", ")
+		if p.Admin() {
+			what = "everything (admin)"
+		}
+		fmt.Fprintf(stdout, "%s; may change %s\n", p.Name, what)
+	case "list":
+		return serveList(cfg, p, words[1:], stdout, stderr)
+	case "add", "remove", "set", "unset":
+		return serveEdit(cfg, p, words[0], words[1:], stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "error: unknown command %q\n\n%s\n", words[0], serveHelp)
+		return 1
+	}
+	return 0
+}
+
+func serveList(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		if t := claimedTarget(args[0]); !(p.CanEdit(t) == nil || (t.Kind == "host" && p.CanSee(t.Name))) {
+			fmt.Fprintf(stderr, "error: %s may not see %s (fleet.json)\n", p.Name, t)
+			return 1
+		}
+	}
+	cat, f, err := loadFleet(cfg.store.RepoDir())
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	if len(args) == 0 {
+		for _, h := range f.HostNames() {
+			if p.CanSee(h) {
+				fmt.Fprintf(stdout, "%-20s %s\n", h, strings.Join(fleet.ModulesOn(f.Hosts[h]), " "))
+			}
+		}
+		for _, u := range f.UserNames() {
+			if p.CanEdit(fleet.Target{Kind: "user", Name: u}) == nil {
+				fmt.Fprintf(stdout, "%-20s %s\n", "user:"+u, strings.Join(fleet.ModulesOn(f.Users[u]), " "))
+			}
+		}
+		return 0
+	}
+	t, err := f.ResolveTarget(args[0])
+	if err == nil && t.Kind == "host" && !p.CanSee(t.Name) {
+		err = fmt.Errorf("%s may not see %s (fleet.json)", p.Name, t)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	printModules(cat, f, t, stdout)
+	return 0
+}
+
+func serveEdit(cfg serveConfig, p *access.Person, op string, args []string, stdout, stderr io.Writer) int {
+	fail := func(err error) int { fmt.Fprintf(stderr, "error: %v\n", err); return 1 }
+	// Permission first: errors about unknown targets list the fleet's hosts.
+	if len(args) > 0 {
+		if err := p.CanEdit(claimedTarget(args[0])); err != nil {
+			return fail(err)
+		}
+	}
+	cat, f, err := loadFleet(cfg.store.RepoDir())
+	if err != nil {
+		return fail(err)
+	}
+	e, err := parseEdit(op, args, f)
+	if err != nil {
+		return fail(err)
+	}
+	if err := p.CanEdit(e.Target); err != nil {
+		return fail(err)
+	}
+	// Check here for a quick answer; the hub checks again on the fresh repo.
+	if _, err := e.Apply(f, cat); err != nil {
+		return fail(err)
+	}
+	resp, err := hub.SendEdit(cfg.socket, hub.EditRequest{Edit: e, Author: p.Author()})
+	if err != nil {
+		return fail(err)
+	}
+	if resp.Error != "" {
+		return fail(fmt.Errorf("%s", resp.Error))
+	}
+	fmt.Fprintf(stdout, "%s (%.7s)\n", strings.SplitN(e.Message(), ": ", 2)[1], resp.Rev)
+	if e.Target.Kind == "host" {
+		fmt.Fprintf(stdout, "the server builds it now; %s deploys once it is built (ssh vex@… status)\n", e.Target.Name)
+	}
+	return 0
+}
+
+// shellWords splits an SSH command line like a shell would for plain
+// words, quotes and backslashes; nothing is expanded or run.
+func shellWords(s string) ([]string, error) {
+	var words []string
+	var cur strings.Builder
+	inWord, quote := false, rune(0)
+	escaped := false
+	for _, r := range s {
+		switch {
+		case escaped:
+			cur.WriteRune(r)
+			escaped = false
+		case r == '\\' && quote != '\'':
+			escaped, inWord = true, true
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '\'' || r == '"':
+			quote, inWord = r, true
+		case r == ' ' || r == '\t' || r == '\n':
+			if inWord {
+				words = append(words, cur.String())
+				cur.Reset()
+				inWord = false
+			}
+		default:
+			cur.WriteRune(r)
+			inWord = true
+		}
+	}
+	if quote != 0 || escaped {
+		return nil, fmt.Errorf("unfinished quote in %q", s)
+	}
+	if inWord {
+		words = append(words, cur.String())
+	}
+	return words, nil
+}
+
+// claimedTarget is what a target argument names, before looking it up:
+// host:<n> or a bare name is a host, user:<n> a user.
+func claimedTarget(spec string) fleet.Target {
+	if name, ok := strings.CutPrefix(spec, "user:"); ok {
+		return fleet.Target{Kind: "user", Name: name}
+	}
+	return fleet.Target{Kind: "host", Name: strings.TrimPrefix(spec, "host:")}
+}

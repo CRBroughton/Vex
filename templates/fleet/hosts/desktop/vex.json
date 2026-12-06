@@ -16,7 +16,8 @@
         "url": "http://server:5000",
         "publicKey": "REPLACE-WITH-OUTPUT-OF-just-cache-key"
       },
-      "waitForBuild": true
+      "waitForBuild": true,
+      "hubUrl": "http://server:5001"
     }
   }
 }

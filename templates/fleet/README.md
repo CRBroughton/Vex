@@ -25,7 +25,7 @@ Secrets are encrypted to each machine's SSH host key, so the key has to exist be
 Needs `nix`, `just` and `ssh-keygen` on your machine, and root SSH (by key) to each target running any Linux.
 
 1. **Repo.** Push this directory to a git repo and replace `YOU/fleet` in every `hosts/*/vex.json` (the agents' `https://` URL and the builder's `git@` URL). The builder pushes over SSH (step 4); for a private repo, also give each machine a read-only deploy key (`agent.auth.sshDeployKeyFile`) and use the `git@` URL for the agents too.
-2. **You.** Put your SSH public key in `secrets/admins.nix`. Rename `users/me` to your user name, and `"me"` in each host's `users`.
+2. **You.** Put your SSH public key in `secrets/admins.nix`. Rename `users/me` to your user name, and `"me"` in each host's `users`. Then `just person <you> ~/.ssh/id_ed25519.pub` lets you into the fleet dashboard (`fleet.json`; `HOSTS` limits someone to some machines, e.g. `just person sam sam.pub desktop`).
 3. **Each machine's config.** Copy a host directory per machine (the directory name is the host name) and edit its `vex.json`. Then:
    ```bash
    just probe root@<address>   # read-only: boot mode, disks, network
@@ -56,6 +56,7 @@ For a machine that already runs NixOS and shouldn't be wiped: `just new-host <ma
 - **Change something:** edit, `just check` (catches unknown modules, misspelt options and wrong types in seconds, with hints), commit, push. The server builds every machine within a minute and moves each one's `built/<machine>` branch once its system is in the cache. Each machine follows its own `built/` branch (`agent.waitForBuild`), so it only ever sees commits it can download, and never builds anything itself. A machine whose build fails stays on its last good commit.
 - **Roll back:** `just rollback` (`git revert HEAD` + push). Machines switch back to the previous configuration, already in the cache.
 - **Kernel or bootloader changes:** set `"operation": "boot"` in a machine's `agent` options to apply on next reboot instead of switching live.
+- **Dashboard:** `ssh -t vex@server` (over the tailnet, or the server's address) shows every machine: what it runs, whether it is switching, waiting for the server's build, or failed and why, with the activity feed. Machines report to it on their own (`agent.hubUrl`). The same commands work without the dashboard: `ssh vex@server status`, `ssh vex@server log`, `ssh vex@server add desktop media` (committed as you, built, deployed). `ssh vex@server help` lists them.
 - **Status:** on any machine, `comin status`; on the server, `systemctl status vex-build-fleet` and `journalctl -u vex-build-fleet`.
 
 Options for every module are in its `manifest.json` in the [Vex repo](https://github.com/CRBroughton/vex/tree/master/modules).

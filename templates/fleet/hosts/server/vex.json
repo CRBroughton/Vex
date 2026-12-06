@@ -22,7 +22,8 @@
     },
     "agent": {
       "repo": "https://github.com/YOU/fleet.git",
-      "waitForBuild": true
+      "waitForBuild": true,
+      "hubUrl": "http://server:5001"
     }
   }
 }

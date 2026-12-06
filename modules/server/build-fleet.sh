@@ -10,6 +10,12 @@
 #   VEX_HOSTS      space-separated hosts to build; empty means every host whose system is in VEX_SYSTEMS
 #   VEX_SSH_KEY    SSH deploy key for a private repo, or with write access for VEX_PUBLISH (optional)
 #   VEX_PUBLISH    non-empty: after building a host, push the commit to built/<host> (optional)
+#
+# Writes VEX_STATE_DIR/status.json for the fleet hub: the newest commit, the
+# run in progress and each host's last result (with its log tail on failure).
+
+# jq programs are single-quoted on purpose.
+# shellcheck disable=SC2016
 
 set -euo pipefail
 
@@ -31,6 +37,29 @@ git -C "$repo" remote set-url origin "$VEX_REPO"
 git -C "$repo" fetch --quiet origin "$VEX_BRANCH"
 rev=$(git -C "$repo" rev-parse FETCH_HEAD)
 
+# status.json, read by the fleet hub (vex hub) to show what the builder is
+# doing: the run in progress and each host's last result. Written whole and
+# renamed into place, so a reader never sees half a file.
+status="$VEX_STATE_DIR/status.json"
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+status_update() {
+  local current
+  current=$(cat "$status" 2>/dev/null || echo '{}')
+  jq "$@" <<<"$current" >"$status.tmp" && mv "$status.tmp" "$status"
+}
+# host_status HOST RESULT [LOGFILE]
+host_status() {
+  local log='[]'
+  if [ -n "${3:-}" ] && [ -s "$3" ]; then
+    log=$(tail -n 30 "$3" | jq -R . | jq -s .)
+  fi
+  status_update --arg h "$1" --arg r "$2" --arg rev "$rev" --arg at "$(now)" --argjson log "$log" \
+    '.hosts[$h] = {rev: $rev, result: $r, at: $at, log: $log}'
+}
+
+# Every run, so the hub can tell the builder is alive and which commit is newest.
+status_update --arg rev "$rev" --arg at "$(now)" '.main = $rev | .checkedAt = $at'
+
 if [ "$rev" = "$(cat "$VEX_STATE_DIR/last-rev" 2>/dev/null || true)" ]; then
   exit 0
 fi
@@ -38,6 +67,14 @@ fi
 flake="git+file://$repo?rev=$rev"
 short=${rev:0:12}
 echo "vex: building $VEX_BRANCH at $short"
+status_update --arg rev "$rev" --arg at "$(now)" '.run = {rev: $rev, startedAt: $at, running: true, error: ""}'
+logs=$(mktemp -d)
+# Whatever happens below, the run is over when the script exits.
+finish() {
+  status_update --arg at "$(now)" '.run.running = false | .run.finishedAt = $at'
+  rm -rf "$logs"
+}
+trap finish EXIT
 
 if [ -n "${VEX_HOSTS:-}" ]; then
   read -ra candidates <<<"$VEX_HOSTS"
@@ -46,6 +83,7 @@ else
   # all the others. (Not a process substitution: its failure would be lost.)
   if ! names=$(nix eval --json "$flake#nixosConfigurations" --apply builtins.attrNames); then
     echo "vex: FAILED: the fleet flake does not evaluate at $short" >&2
+    status_update --arg e "the fleet flake does not evaluate" '.run.error = $e'
     echo "$rev" >"$VEX_STATE_DIR/last-rev"
     exit 1
   fi
@@ -58,29 +96,40 @@ failed=()
 hosts=()
 for host in "${candidates[@]}"; do
   # pkgs' platform is always set, unlike config.nixpkgs.hostPlatform.
-  if ! system=$(nix eval --raw "$flake#nixosConfigurations.\"$host\".pkgs.stdenv.hostPlatform.system"); then
+  if ! system=$(nix eval --raw "$flake#nixosConfigurations.\"$host\".pkgs.stdenv.hostPlatform.system" 2>"$logs/$host"); then
+    cat "$logs/$host" >&2
     echo "vex: FAILED $host at $short (does not evaluate)" >&2
+    host_status "$host" failed "$logs/$host"
     failed+=("$host")
   elif [[ " $VEX_SYSTEMS " == *" $system "* ]]; then
     hosts+=("$host")
   else
     echo "vex: skipping $host ($system)"
+    host_status "$host" skipped
   fi
 done
 
 for host in "${hosts[@]}"; do
   mkdir -p "$roots/$host"
-  if nix build --out-link "$roots/$host/$stamp" \
-    "$flake#nixosConfigurations.\"$host\".config.system.build.toplevel"; then
+  host_status "$host" building
+  # stderr goes to the journal live and to a file for status.json. A pipeline,
+  # not a process substitution: bash waits for tee, and pipefail keeps nix's
+  # exit status.
+  if { nix build --out-link "$roots/$host/$stamp" \
+    "$flake#nixosConfigurations.\"$host\".config.system.build.toplevel" 2>&1 >&3 |
+    tee "$logs/$host" >&2; } 3>&1; then
     echo "vex: built $host at $short"
+    host_status "$host" built
     # Agents with vex.agent.waitForBuild follow built/<host>: they only see
     # this commit now that its system is in the cache. Forced, because the
     # branch is derived state: it follows main even across a history rewrite.
     if [ -n "${VEX_PUBLISH:-}" ]; then
       if git -C "$repo" push --quiet --force origin "$rev:refs/heads/built/$host"; then
         echo "vex: published built/$host at $short"
+        host_status "$host" published
       else
         echo "vex: FAILED to publish built/$host at $short" >&2
+        host_status "$host" unpublished
         failed+=("$host")
         unpublished=1
       fi
@@ -90,6 +139,7 @@ for host in "${hosts[@]}"; do
       tail -n +"$((VEX_KEEP + 1))" | while read -r old; do rm -f "$roots/$host/$old"; done
   else
     echo "vex: FAILED $host at $short" >&2
+    host_status "$host" failed "$logs/$host"
     failed+=("$host")
   fi
 done

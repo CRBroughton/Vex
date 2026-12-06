@@ -15,15 +15,16 @@ buildGoModule {
     fileset = lib.fileset.unions [
       ./go.mod
       (lib.fileset.fileFilter (f: f.hasExt "go") ./.)
-      (lib.fileset.maybeMissing ./go.sum)
+      ./go.sum
       ./internal/fleet/testdata
+      ./internal/status/testdata
       ../schema
     ];
   };
   modRoot = "cli";
 
-  # Standard library only, for now.
-  vendorHash = null;
+  # Update after changing go.mod: set lib.fakeHash, build, copy the hash Nix reports.
+  vendorHash = "sha256-am0yEiR6qQJyVAqlm/yMVG22V9KlZBfW1b5KLM+Y3V0=";
 
   subPackages = [ "cmd/vex" ];
 

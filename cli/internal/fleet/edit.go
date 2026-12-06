@@ -1,6 +1,8 @@
 package fleet
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -13,8 +15,8 @@ import (
 // Target is the vex.json an edit applies to: a host (NixOS modules) or a
 // user (Home Manager modules).
 type Target struct {
-	Kind string // "host" or "user"
-	Name string
+	Kind string `json:"kind"` // "host" or "user"
+	Name string `json:"name"`
 }
 
 func (t Target) String() string {
@@ -268,4 +270,40 @@ func ParseAssignments(args []string) (*jsonx.Object, error) {
 		o.Set(path[len(path)-1], ParseValue(value))
 	}
 	return opts, nil
+}
+
+// editJSON is an Edit on the wire (vex serve to the hub): Value travels as
+// raw JSON and is parsed back with jsonx, keeping key order and number text.
+type editJSON struct {
+	Op     string          `json:"op"`
+	Target Target          `json:"target"`
+	Module string          `json:"module"`
+	Path   []string        `json:"path,omitempty"`
+	Value  json.RawMessage `json:"value,omitempty"`
+}
+
+// MarshalJSON encodes the edit for the hub.
+func (e Edit) MarshalJSON() ([]byte, error) {
+	j := editJSON{Op: e.Op, Target: e.Target, Module: e.Module, Path: e.Path}
+	if e.Value != nil {
+		j.Value = bytes.TrimSpace(jsonx.Marshal(e.Value))
+	}
+	return json.Marshal(j)
+}
+
+// UnmarshalJSON decodes an edit from vex serve.
+func (e *Edit) UnmarshalJSON(data []byte) error {
+	var j editJSON
+	if err := json.Unmarshal(data, &j); err != nil {
+		return err
+	}
+	*e = Edit{Op: j.Op, Target: j.Target, Module: j.Module, Path: j.Path}
+	if len(j.Value) > 0 {
+		v, err := jsonx.Parse(j.Value)
+		if err != nil {
+			return err
+		}
+		e.Value = v
+	}
+	return nil
 }

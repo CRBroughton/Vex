@@ -60,6 +60,8 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = ''
+    import json
+
     start_all()
     client.wait_for_unit("sshd.service")
     server.wait_for_unit("sshd.service")
@@ -67,9 +69,19 @@ pkgs.testers.runNixOSTest {
     with subtest("the fleet repo lists both machines' host keys"):
         client_key = client.succeed("cat /etc/ssh/ssh_host_ed25519_key.pub").strip()
         server_key = server.succeed("cat /etc/ssh/ssh_host_ed25519_key.pub").strip()
+        # Two people: ada may change everything, sam only the client.
+        client.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/ada", "ssh-keygen -q -t ed25519 -N ''' -f /root/sam")
+        ada = client.succeed("cat /root/ada.pub").strip()
+        sam = client.succeed("cat /root/sam.pub").strip()
+        fleet_json = json.dumps({"people": {
+            "ada": {"keys": [ada], "hosts": ["*"]},
+            "sam": {"keys": [sam], "hosts": ["client"]},
+        }})
         server.succeed(
             "git init -q --bare -b main /srv/fleet.git",
             "mkdir -p /tmp/seed/hosts/client /tmp/seed/hosts/server",
+            "echo '{\"host\": \"client\", \"system\": \"x86_64-linux\", \"stateVersion\": \"25.05\", \"modules\": {}}' > /tmp/seed/hosts/client/vex.json",
+            f"echo '{fleet_json}' > /tmp/seed/fleet.json",
             f"echo '{client_key}' > /tmp/seed/hosts/client/host-key.pub",
             f"echo '{server_key}' > /tmp/seed/hosts/server/host-key.pub",
             "cd /tmp/seed && git init -q -b main && git add -A"
@@ -109,5 +121,36 @@ pkgs.testers.runNixOSTest {
         )
         assert "signature does not match hosts/server/host-key.pub" in out, out
         server.fail("test -f /var/lib/vex/reports/server.json")
+
+    ssh = "ssh -o StrictHostKeyChecking=no -o BatchMode=yes"
+
+    with subtest("ssh vex@server shows each person what fleet.json lets them see"):
+        out = client.succeed(f"{ssh} -i /root/ada vex@server status")
+        assert "client" in out and "server" in out, out
+        out = client.succeed(f"{ssh} -i /root/ada vex@server whoami")
+        assert "ada; may change everything (admin)" in out, out
+        out = client.succeed(f"{ssh} -i /root/sam vex@server status")
+        assert "client" in out and "server" not in out, out
+
+    with subtest("an edit over ssh is pushed to the fleet repo as its author"):
+        out = client.succeed(f"{ssh} -i /root/ada vex@server add client tailscale authKeyFile=/run/k")
+        assert "add tailscale to client" in out, out
+        server.succeed(
+            "git -c safe.directory='*' -C /srv/fleet.git log -1 --format='%an %s' main | grep -qx 'ada ✨ feat: add tailscale to client'",
+            "git -c safe.directory='*' -C /srv/fleet.git show main:hosts/client/vex.json | jq -e '.modules.tailscale.authKeyFile == \"/run/k\"'",
+        )
+        server.wait_until_succeeds("grep -q 'ada: add tailscale to client' /var/lib/vex/events.jsonl")
+
+    with subtest("ssh vex@server refuses what fleet.json does not allow"):
+        out = client.fail(f"{ssh} -i /root/sam vex@server add server tailscale 2>&1")
+        assert "sam may not change server" in out, out
+        out = client.fail(f"{ssh} -i /root/ada vex@server add client tailscle 2>&1")
+        assert 'did you mean "tailscale"' in out, out
+        # A fleet.json key runs vex serve, never a shell.
+        out = client.fail(f"{ssh} -i /root/ada vex@server cat /etc/shadow 2>&1")
+        assert "unknown command" in out, out
+        # A key not in fleet.json gets nothing.
+        client.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/eve")
+        client.fail(f"{ssh} -i /root/eve vex@server status")
   '';
 }

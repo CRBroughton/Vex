@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 )
 
 // Repo is a git work tree.
@@ -108,4 +109,42 @@ func moved(msg string) bool {
 		}
 	}
 	return false
+}
+
+// Clone clones url into r.Dir if it is not a repo yet.
+func (r Repo) Clone(url string) error {
+	if _, err := os.Stat(r.Dir + "/.git"); err == nil {
+		return nil
+	}
+	cmd := exec.Command("git", "clone", "--quiet", "--branch", r.branch(), url, r.Dir)
+	cmd.Env = append(os.Environ(), r.Env...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git clone: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// SetURL points the remote at url, so a changed repo URL (https to SSH)
+// takes effect without a fresh clone.
+func (r Repo) SetURL(url string) error {
+	_, err := r.Git("remote", "set-url", r.remote(), url)
+	return err
+}
+
+// Lock takes an exclusive lock on path (created if missing), shared by
+// every process that touches the clone: the hub's sync and each SSH
+// session's edits. Call the returned function to release it.
+func Lock(path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}, nil
 }

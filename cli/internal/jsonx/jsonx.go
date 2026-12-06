@@ -225,3 +225,6 @@ func TypeName(v any) string {
 	}
 	return fmt.Sprintf("%T", v)
 }
+
+// MarshalJSON lets an Object sit inside values encoding/json writes.
+func (o *Object) MarshalJSON() ([]byte, error) { return bytes.TrimSpace(Marshal(o)), nil }

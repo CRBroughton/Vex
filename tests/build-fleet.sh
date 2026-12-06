@@ -9,6 +9,7 @@
 #   - the same commit is not rebuilt; a new commit moves built/<host>;
 #   - a failed publish is retried on the next run;
 #   - a flake that doesn't evaluate at all fails the run.
+#   - status.json records the run and each host's result and failure log.
 #
 # Needs: nix, git, jq. Run from the repo root: just test-builder
 set -euo pipefail
@@ -46,6 +47,15 @@ fleet() { # $1: text baked into the good host, so each commit changes its build
       good = host "x86_64-linux" "good";
       arm = host "aarch64-linux" "arm";
       broken = { pkgs = throw "boom"; config = throw "boom"; };
+      # Evaluates, but its build fails.
+      bad = host "x86_64-linux" "bad" // {
+        config.system.build.toplevel = derivation {
+          name = "bad";
+          system = "x86_64-linux";
+          builder = "/bin/sh";
+          args = [ "-c" "echo kaboom >&2; exit 1" ];
+        };
+      };
     };
   };
 }
@@ -73,6 +83,17 @@ grep -q "vex: built good" <<<"$out" || fail "good host not built: $out"
 grep -q "vex: skipping arm" <<<"$out" || fail "arm host not skipped: $out"
 grep -q "vex: FAILED broken" <<<"$out" || fail "broken host not reported: $out"
 pass "good host builds, broken host reported, other systems skipped"
+
+# status.json tells the hub what happened to each host, with the log tail of a failure.
+s=$(cat "$tmp/state/status.json")
+[ "$(jq -r .main <<<"$s")" = "$rev1" ] || fail "status.json main: $s"
+jq -e '.run.running == false and .run.finishedAt != null and .run.rev == $r' --arg r "$rev1" <<<"$s" >/dev/null || fail "status.json run: $s"
+[ "$(jq -r .hosts.good.result <<<"$s")" = published ] || fail "status.json good: $s"
+[ "$(jq -r .hosts.arm.result <<<"$s")" = skipped ] || fail "status.json arm: $s"
+jq -e '.hosts.broken.result == "failed" and (.hosts.broken.log | join("\n") | contains("boom"))' <<<"$s" >/dev/null || fail "status.json broken: $s"
+jq -e '.hosts.bad.result == "failed" and (.hosts.bad.log | join("\n") | contains("kaboom"))' <<<"$s" >/dev/null || fail "status.json bad: $s"
+grep -q kaboom "$tmp/out" || fail "the failed build's log did not reach the journal"
+pass "status.json records the run and each host, with failure logs"
 
 [ "$(branch built/good)" = "$rev1" ] || fail "built/good is not at the built commit"
 [ -z "$(branch built/broken)" ] || fail "a host that failed got a built/ branch"

@@ -77,9 +77,9 @@ test-data:
 # Regression test for the fleet builder script (fixture fleet, local bare repo)
 test-builder:
     nix shell nixpkgs#jq --command tests/build-fleet.sh
-# VM test: fleet server cache -> agent substitution, signature check, firewall (needs KVM; also run by `check`)
+# VM tests: fleet cache (substitution, signatures, firewall) and fleet hub (signed reports, events) (need KVM; also run by `check`)
 test-vm:
-    nix build .#checks.x86_64-linux.fleet-cache -L
+    nix build .#checks.x86_64-linux.fleet-cache .#checks.x86_64-linux.fleet-hub -L
 # Run the fleet template as a user would: host keys, secret recipients, both machines build
 test-fleet-template:
     nix shell nixpkgs#jq --command tests/fleet-template.sh

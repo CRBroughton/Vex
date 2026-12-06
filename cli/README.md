@@ -1,6 +1,6 @@
 # vex CLI
 
-The `vex` command, in Go (standard library only for now).
+The `vex` command, in Go.
 
 ```
 cli/
@@ -11,6 +11,10 @@ cli/
     ├── schema/         # the JSON Schema subset Vex's schemas and manifests use
     ├── catalog/        # module manifests (mirrors lib/modules.nix)
     ├── fleet/          # a fleet repo's hosts/ and users/ data: load, check, edit, publish
+    ├── status/         # a machine's report: collected from comin and systemd, signed with its host key
+    ├── hub/            # the server's hub: accepts reports, activity feed, the only writer to the repo
+    ├── access/         # fleet.json: who may ssh vex@server, and what they may see and change
+    ├── fleetview/      # one state per host from reports, builder and repo (status, dashboard)
     └── gitrepo/        # the git operations edits need: commit, push, detect a lost race
 ```
 
@@ -22,6 +26,7 @@ cli/
 | `vex set <target> <module>.<option> <value>` / `vex unset …` | Sets an option (the value is JSON if it parses, else text) or returns it to its default. |
 | `vex list [target]` | Every host and user with its modules; for one target, every module it could have, marked when on. |
 | `vex check [dir]` | Checks every `hosts/*/vex.json` and `users/*/vex.json` of the fleet repo in `dir` (default `.`): file shape (`schema/`), unknown or misplaced modules, platforms, and each module's options against its manifest, with "did you mean" hints. No Nix evaluation, so it takes milliseconds. |
+| `vex report`, `vex hub`, `vex keys`, `vex serve` | The fleet services the NixOS modules run: a machine's reporter, the server's hub, sshd's key lookup, and the `ssh vex@server` session (see [modules/README.md](../modules/README.md#fleet-server-vexserver--vexos-only)). |
 
 Edits keep the file's key order and layout, and are refused (the file untouched) if they would add a problem `vex check` reports. They only edit by default; `--commit` commits the one file with a one-line message (`✨ feat: add git to desktop`), `--push` also pushes. `--dir=<fleet>` points at a fleet repo elsewhere. The server uses the same edits through `fleet.Publish`, which syncs, edits, commits and pushes, and redoes the edit when someone else pushed first.
 
@@ -37,4 +42,4 @@ cd cli && VEX_MODULES=../modules VEX_SCHEMA=../schema go run ./cmd/vex check ../
 
 `VEX_TEMPLATES`, `VEX_MODULES` and `VEX_SCHEMA` override the baked-in paths. Prompts are shown only when stdin is a terminal, so answers can be piped: `printf 'y\nn\n\n' | vex new go ./app`.
 
-If a dependency is added, set `vendorHash` in `default.nix` (build once with `lib.fakeHash` and copy the hash Nix reports).
+After changing `go.mod`, update `vendorHash` in `default.nix` (set `lib.fakeHash`, build, copy the hash Nix reports).

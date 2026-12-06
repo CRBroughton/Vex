@@ -91,6 +91,18 @@ builder-key REPO:
       cat "$tmp/key.pub"
     fi
 
+# fleet.json, read by the server at every login: a change applies once pushed.
+# Let NAME `ssh vex@server` (dashboard and edits): KEY is a public key or .pub file, HOSTS "*" (admin) or e.g. "desktop,laptop"
+person NAME KEY HOSTS="*":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    key="{{ KEY }}"
+    [ -f "$key" ] && key=$(cat "$key")
+    nix shell nixpkgs#jq --command jq --arg n "{{ NAME }}" --arg k "$key" --arg h "{{ HOSTS }}" \
+      '.people[$n] = {keys: (((.people[$n].keys // []) + [$k]) | unique), hosts: ($h | split(","))}' \
+      fleet.json >fleet.json.tmp && mv fleet.json.tmp fleet.json
+    echo "{{ NAME }} may use ssh vex@server; commit and push fleet.json"
+
 # Store a Tailscale auth key (reusable, pre-approved; from the admin console)
 tailscale-key:
     #!/usr/bin/env bash

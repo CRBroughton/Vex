@@ -73,6 +73,7 @@
         # VM tests (Linux only; need KVM).
         checks = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           fleet-cache = import ./tests/fleet-cache.nix { inherit pkgs self; };
+          fleet-hub = import ./tests/fleet-hub.nix { inherit pkgs self; };
         };
       }
     )

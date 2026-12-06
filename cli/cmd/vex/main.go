@@ -46,6 +46,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runEdit(args[0], args[1:], stdout, stderr)
 	case "list":
 		return runList(args[1:], stdout, stderr)
+	case "report":
+		return runReport(args[1:], stdout, stderr)
+	case "hub":
+		return runHub(args[1:], stderr)
+	case "serve":
+		return runServe(args[1:], stdin, stdout, stderr)
+	case "keys":
+		return runKeys(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -65,6 +73,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, editUsage)
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, fleetUsage)
 }
 
 func runNew(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

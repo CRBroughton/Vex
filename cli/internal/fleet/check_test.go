@@ -164,3 +164,33 @@ func TestNixUserIsNotRequired(t *testing.T) {
 		t.Fatalf("want no problems, got %v", problems)
 	}
 }
+
+func TestAccessFile(t *testing.T) {
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOmGkFvCzjGh6M0wDqVNwvZpp0ijY6ZlFC8cLw7YBX0r"
+	problems := check(t, map[string]string{
+		"hosts/desk/vex.json": goodHost,
+		"users/ada/vex.json":  goodUser,
+		"fleet.json": `{"people": {
+		  "ada": {"keys": ["` + key + `"], "hosts": ["*"]},
+		  "sam": {"keys": ["` + key + `"], "hosts": ["desk", "laptop"], "users": ["bob"]},
+		  "Eve": {"keys": ["not a key"], "hosts": []},
+		  "kim": {"keys": [], "host": ["desk"]}
+		}}`,
+	})
+	joined := strings.Join(problems, "\n")
+	for _, want := range []string{
+		`fleet.json: people.sam.hosts: no host "laptop" in hosts/`,
+		`fleet.json: people.sam.users: no user "bob" in users/`,
+		`fleet.json: people.Eve: "Eve": a person's name is lowercase`,
+		`fleet.json: people.Eve.keys[0]: "not a key" does not match`,
+		`fleet.json: people.kim: unknown option "host" (did you mean "hosts"?)`,
+		`fleet.json: people.kim.keys: must not be empty`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "people.ada") {
+		t.Errorf("ada is fine:\n%s", joined)
+	}
+}

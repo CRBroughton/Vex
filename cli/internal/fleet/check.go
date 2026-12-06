@@ -2,6 +2,9 @@ package fleet
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -57,6 +60,8 @@ func Check(f *Fleet, c *catalog.Catalog) []Problem {
 		}
 		out = append(out, checkModules(h, "nixos", []string{system}, c)...)
 	}
+
+	out = append(out, checkAccess(f, c)...)
 
 	for _, name := range f.UserNames() {
 		u := f.Users[name]
@@ -142,3 +147,64 @@ func dedupe(s []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// checkAccess checks fleet.json, if the fleet has one: its shape, and that
+// the hosts and users it grants exist.
+func checkAccess(f *Fleet, c *catalog.Catalog) []Problem {
+	const rel = "fleet.json"
+	data, err := os.ReadFile(filepath.Join(f.Dir, rel))
+	if err != nil {
+		return nil
+	}
+	add := func(path, format string, args ...any) Problem {
+		return Problem{rel, schema.Problem{Path: path, Msg: fmt.Sprintf(format, args...)}}
+	}
+	v, err := jsonx.Parse(data)
+	if err != nil {
+		return []Problem{add("", "not valid JSON: %v", err)}
+	}
+	out := []Problem{}
+	for _, p := range schema.Validate(v, c.Schemas["fleet"], "") {
+		out = append(out, Problem{rel, p})
+	}
+	doc, _ := v.(*jsonx.Object)
+	if doc == nil || doc.Object("people") == nil {
+		return out
+	}
+	hosts := map[string]bool{}
+	if entries, err := os.ReadDir(filepath.Join(f.Dir, "hosts")); err == nil {
+		for _, e := range entries {
+			hosts[e.Name()] = true
+		}
+	}
+	people := doc.Object("people")
+	for _, name := range people.Keys() {
+		path := "people." + name
+		if !personName.MatchString(name) {
+			out = append(out, add(path, "%q: a person's name is lowercase letters, digits, - and _", name))
+		}
+		p := people.Object(name)
+		if p == nil {
+			continue
+		}
+		grants, _ := p.Get("hosts")
+		list, _ := grants.([]any)
+		for _, h := range list {
+			if s, ok := h.(string); ok && s != "*" && !hosts[s] {
+				out = append(out, add(path+".hosts", "no host %q in hosts/", s))
+			}
+		}
+		grants, _ = p.Get("users")
+		list, _ = grants.([]any)
+		for _, u := range list {
+			if s, ok := u.(string); ok {
+				if _, err := os.Stat(filepath.Join(f.Dir, "users", s)); err != nil {
+					out = append(out, add(path+".users", "no user %q in users/", s))
+				}
+			}
+		}
+	}
+	return out
+}
+
+var personName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)

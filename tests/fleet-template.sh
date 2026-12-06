@@ -94,3 +94,10 @@ ov=(--override-input vex "git+file://$repo" --no-write-lock-file)
 [ "$(nix eval --raw ".#nixosConfigurations.server.config.systemd.services.vex-build-fleet.environment.VEX_PUBLISH" "${ov[@]}" 2>/dev/null)" = 1 ] ||
   fail "the server's builder does not publish"
 pass "builder publishes built/<host>; agents follow their own built/ branch"
+
+# Every machine reports to the hub on the server; the server runs it.
+[ "$(nix eval --raw ".#nixosConfigurations.desktop.config.vex.agent.hubUrl" "${ov[@]}" 2>/dev/null)" = http://server:5001 ] ||
+  fail "desktop does not report to the hub"
+[ "$(nix eval --json ".#nixosConfigurations.server.config.systemd.services" "${ov[@]}" --apply 's: s ? vex-hub && s ? vex-report' 2>/dev/null)" = true ] ||
+  fail "the server does not run the hub and report to it"
+pass "machines report to the hub the server runs"

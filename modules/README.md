@@ -158,6 +158,10 @@ The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-c
 | `vex.server.builder.keep` | int | `10` | Builds kept per host, so rollback targets stay in the cache. |
 | `vex.server.builder.sshDeployKeyFile` | string | `null` | SSH deploy key for a private fleet repo. |
 | `vex.server.builder.publish` | bool | `false` | After building a host, push the commit to `built/<host>` for agents with `waitForBuild`. Needs an SSH `repo` URL and a deploy key **with write access** in `sshDeployKeyFile`. |
+| `vex.server.hub.enable` | bool | `builder.enable` | Run the fleet hub: machines report to it (`vex.agent.hubUrl`), it keeps the activity feed, and applies edits from `ssh vex@server` to the fleet repo. |
+| `vex.server.hub.port` | port | `5001` | Port machines report on. |
+| `vex.server.hub.allowedInterfaces` | list of strings | `cache.allowedInterfaces` | Interfaces that port is opened on: the tailnet. |
+| `vex.server.hub.repo` / `branch` / `sshDeployKeyFile` | | the builder's | Where edits are pushed. The deploy key reaches the hub as a systemd credential, so the secret stays root-only. |
 
 Generate a signing key once, keep the secret half in agenix, and give the public half to every machine that should trust the cache:
 
@@ -179,6 +183,10 @@ vex.server = {
 ```
 
 Check the cache from another machine on the tailnet: `curl http://server:5000/nix-cache-info`. Follow the builder with `journalctl -u vex-build-fleet -f`; run it now with `sudo systemctl start vex-build-fleet`. Builds are kept as GC roots under `/var/lib/vex-builder/gcroots/<host>/`.
+
+**The hub sees the whole fleet.** Each machine with `vex.agent.hubUrl` runs `vex-report`, which reads `comin status`, failed systemd units and comin's journal every few seconds and sends a report when something changes (and every 30 s anyway). Reports are signed with the machine's SSH host key and accepted only if they match `hosts/<name>/host-key.pub` in the fleet repo and are less than five minutes old, so nothing on the tailnet can report for another machine. The hub keeps the latest report per machine in `/var/lib/vex/reports/`, an activity feed in `/var/lib/vex/events.jsonl` (deploys, failures, the builder's results from `/var/lib/vex-builder/status.json`), and a clone of the fleet repo. Follow it with `journalctl -u vex-hub -f`.
+
+**`ssh vex@server` is the fleet's front door.** With the hub on, sshd asks `vex keys` (its `AuthorizedKeysCommand`) for the `vex` user's keys: every key in the fleet repo's `fleet.json`, read from the hub's clone at each login, so adding or removing someone is a commit. Each key is forced to `vex serve --as <person>` with `restrict,pty`: no shell, no forwarding. People see the hosts `fleet.json` grants them (`"*"`: every host, every user, the builder's events). Without a command it opens the dashboard; `status`, `log`, `list`, `add`, `remove`, `set` and `unset` work as plain commands (`ssh vex@server help`). Edits go to the hub over a unix socket in `/run/vex`; the hub alone holds the deploy key, commits as the person and pushes, and the usual build-then-deploy follows.
 
 **Agents should wait for the build.** The builder and the agents both poll `main`, so an agent can see a new commit before the server has built it, and then builds that commit itself (seen on a real fleet: the agent picked up a push 9 seconds after it landed, a minute before the builder). With `builder.publish` the server pushes each commit to `built/<host>` once that host is built, and agents with `vex.agent.waitForBuild` follow that branch instead, so they only see commits whose system is in the cache. A host whose build fails is not published and stays on its last good commit. The fleet template sets both up (`just builder-key`).
 
@@ -203,6 +211,7 @@ Pull-based deploys: the machine watches the fleet repo and switches to `nixosCon
 | `vex.agent.allowedSignersFile` | string | `null` | OpenSSH allowed-signers file; only commits signed by a listed key are deployed. |
 | `vex.agent.cache.url` | string | `null` | The fleet server's cache, e.g. `http://server:5000`. |
 | `vex.agent.cache.publicKey` | string | `null` | The cache's public key. Required with `cache.url`. |
+| `vex.agent.hubUrl` | string | `null` | The fleet hub, e.g. `http://server:5001`. The machine reports what it follows, builds and deploys, errors and failed units there, signed with its SSH host key. |
 
 ```nix
 # hosts/parents/default.nix

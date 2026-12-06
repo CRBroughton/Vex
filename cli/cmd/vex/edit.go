@@ -154,6 +154,12 @@ func runList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	printModules(cat, f, t, stdout)
+	return 0
+}
+
+// printModules lists every module a target could have, marking those on.
+func printModules(cat *catalog.Catalog, f *fleet.Fleet, t fleet.Target, w io.Writer) {
 	file := f.Hosts[t.Name]
 	kind := "nixos"
 	if t.Kind == "user" {
@@ -168,7 +174,6 @@ func runList(args []string, stdout, stderr io.Writer) int {
 		if on[m.Name] {
 			mark = "●"
 		}
-		fmt.Fprintf(stdout, "%s %-14s %s\n", mark, m.Name, m.Description)
+		fmt.Fprintf(w, "%s %-14s %s\n", mark, m.Name, m.Description)
 	}
-	return 0
 }

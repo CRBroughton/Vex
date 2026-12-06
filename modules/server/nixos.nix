@@ -8,6 +8,7 @@
 let
   cfg = config.vex.server;
   builderCfg = cfg.builder;
+  vex = pkgs.callPackage ../../cli/default.nix { };
 
   buildFleet = pkgs.writeShellApplication {
     name = "vex-build-fleet";
@@ -20,6 +21,8 @@ let
       pkgs.findutils
     ];
     text = builtins.readFile ./build-fleet.sh;
+    # jq programs are single-quoted on purpose.
+    excludeShellChecks = [ "SC2016" ];
   };
 in
 {
@@ -141,6 +144,54 @@ in
         '';
       };
     };
+
+    hub = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = builderCfg.enable;
+        defaultText = lib.literalExpression "config.vex.server.builder.enable";
+        description = ''
+          Whether to run the fleet hub: machines with `vex.agent.hubUrl`
+          report their state to it, and `ssh vex@<server>` shows the whole
+          fleet and edits it (see `vex.server.ssh`). It also writes edits to
+          the fleet repo, with the builder's deploy key.
+        '';
+      };
+
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 5001;
+        description = "Port the hub receives machine reports on.";
+      };
+
+      allowedInterfaces = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = cfg.cache.allowedInterfaces;
+        defaultText = lib.literalExpression "config.vex.server.cache.allowedInterfaces";
+        description = "Network interfaces the report port is opened on: the tailnet, like the cache.";
+      };
+
+      repo = lib.mkOption {
+        type = lib.types.str;
+        default = builderCfg.repo;
+        defaultText = lib.literalExpression "config.vex.server.builder.repo";
+        description = "Git URL of the fleet repo. Edits are pushed here, so it needs write access (SSH URL and `sshDeployKeyFile`).";
+      };
+
+      branch = lib.mkOption {
+        type = lib.types.str;
+        default = builderCfg.branch;
+        defaultText = lib.literalExpression "config.vex.server.builder.branch";
+        description = "Branch edits are committed to.";
+      };
+
+      sshDeployKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = builderCfg.sshDeployKeyFile;
+        defaultText = lib.literalExpression "config.vex.server.builder.sshDeployKeyFile";
+        description = "Absolute path to the deploy key the hub fetches and pushes with. Handed to the hub as a systemd credential, so it stays readable by root only.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable (
@@ -227,6 +278,88 @@ in
             OnUnitInactiveSec = builderCfg.interval;
           };
         };
+      })
+
+      (lib.mkIf cfg.hub.enable {
+        assertions = [
+          {
+            assertion = cfg.hub.sshDeployKeyFile == null || lib.hasPrefix "/" cfg.hub.sshDeployKeyFile;
+            message = "vex.server.hub.sshDeployKeyFile must be an absolute path on the server.";
+          }
+        ];
+
+        users.users.vex = {
+          isSystemUser = true;
+          group = "vex";
+          home = "/var/lib/vex";
+          description = "Vex fleet hub";
+          # A real shell: sshd runs the forced `vex serve` through it.
+          shell = pkgs.bashInteractive;
+        };
+        users.groups.vex = { };
+
+        # `ssh vex@<server>`: sshd asks `vex keys` for the vex user's keys,
+        # which reads fleet.json from the hub's clone, so access changes with
+        # a push. Each key is forced to `vex serve --as <person>`.
+        services.openssh = {
+          enable = lib.mkDefault true;
+          authorizedKeysCommand = "/etc/ssh/vex-keys %u";
+          authorizedKeysCommandUser = "vex";
+        };
+        # sshd refuses a command under /nix/store (group-writable), so a
+        # root-owned copy in /etc runs it (a real file: mode makes it a copy).
+        environment.etc."ssh/vex-keys" = {
+          mode = "0555";
+          text = ''
+            #!${pkgs.runtimeShell}
+            exec ${lib.getExe vex} keys "$@"
+          '';
+        };
+
+        systemd.services.vex-hub = {
+          description = "Vex fleet hub: machine reports, activity feed and edits to the fleet repo";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          path = [
+            pkgs.git
+            pkgs.openssh
+          ];
+          environment = {
+            HOME = "/var/lib/vex";
+            GIT_COMMITTER_NAME = "vex";
+            GIT_COMMITTER_EMAIL = "vex@${config.networking.hostName}";
+          };
+          serviceConfig = {
+            ExecStart = lib.concatStringsSep " " (
+              [
+                (lib.getExe vex)
+                "hub"
+                "--state=/var/lib/vex"
+                "--repo=${cfg.hub.repo}"
+                "--branch=${cfg.hub.branch}"
+                "--listen=[::]:${toString cfg.hub.port}"
+                "--socket=/run/vex/hub.sock"
+              ]
+              ++ lib.optional builderCfg.enable "--builder-status=/var/lib/vex-builder/status.json"
+              ++ lib.optional (cfg.hub.sshDeployKeyFile != null) "--ssh-key=%d/deploy-key"
+            );
+            LoadCredential = lib.optional (
+              cfg.hub.sshDeployKeyFile != null
+            ) "deploy-key:${cfg.hub.sshDeployKeyFile}";
+            User = "vex";
+            Group = "vex";
+            StateDirectory = "vex";
+            RuntimeDirectory = "vex";
+            RuntimeDirectoryMode = "0750";
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
+
+        vex.contrib.firewall.interfaces = lib.genAttrs cfg.hub.allowedInterfaces (_: {
+          tcp = [ cfg.hub.port ];
+        });
       })
     ]
   );

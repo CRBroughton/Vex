@@ -1,7 +1,13 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.vex.agent;
+  vex = pkgs.callPackage ../../cli/default.nix { };
   cacheSet = cfg.cache.url != null;
 in
 {
@@ -69,6 +75,19 @@ in
       description = "OpenSSH allowed-signers file. When set, only commits signed by a listed key are deployed.";
     };
 
+    hubUrl = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "http://server:5001";
+      description = ''
+        URL of the fleet hub (`vex.server.hub`). When set, the machine reports
+        its state there (what it follows, is building or deploying, failures,
+        failed units), signed with its SSH host key, so `ssh vex@server`
+        shows the whole fleet. The hub only trusts machines whose
+        `hosts/<name>/host-key.pub` is in the fleet repo.
+      '';
+    };
+
     cache = {
       url = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
@@ -123,6 +142,25 @@ in
       # comin's Prometheus exporter listens on every address by default.
       # Nothing in Vex scrapes it; keep it on the machine itself.
       exporter.listen_address = lib.mkDefault "127.0.0.1";
+    };
+
+    systemd.services.vex-report = lib.mkIf (cfg.hubUrl != null) {
+      description = "Report this machine's state to the Vex fleet hub";
+      wantedBy = [ "multi-user.target" ];
+      after = [
+        "network-online.target"
+        "comin.service"
+      ];
+      wants = [ "network-online.target" ];
+      path = [
+        config.services.comin.package
+        config.systemd.package
+      ];
+      serviceConfig = {
+        ExecStart = "${lib.getExe vex} report --hub=${cfg.hubUrl} --host=${config.networking.hostName}";
+        Restart = "always";
+        RestartSec = 10;
+      };
     };
 
     vex.contrib.nix = lib.mkIf cacheSet {
