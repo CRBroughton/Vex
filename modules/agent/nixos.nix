@@ -107,10 +107,9 @@ in
       sshAllowedSignersPath = cfg.allowedSignersFile;
     };
 
-    # contrib: nix.substituters. Written directly until vex.core.nix exists.
-    nix.settings = lib.mkIf cacheSet {
+    vex.contrib.nix = lib.mkIf cacheSet {
       substituters = [ cfg.cache.url ];
-      trusted-public-keys = [ cfg.cache.publicKey ];
+      trustedPublicKeys = [ cfg.cache.publicKey ];
     };
   };
 }

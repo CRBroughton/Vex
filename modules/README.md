@@ -11,6 +11,33 @@ modules/<name>/
 
 `lib/modules.nix` reads the manifests. Modules not marked `"optional": true` are imported automatically: their NixOS halves by `mkHost`, their Home Manager halves by `mkHost` (for every user) and `mkUser`. `platforms` lists systems (`"x86_64-linux"`) or kernels (`"linux"`, `"darwin"`); `mkUser` only imports the Home Manager halves of modules that support its system, so Linux-only modules such as `desktop` never load on macOS.
 
+## Contribution points
+
+Some settings are shared by nature: firewall ports, allowed unfree packages, binary caches. A module does not write those NixOS options itself; it adds to a contribution point under `vex.contrib.*`, and `core` (`modules/core/contrib.nix`) turns all contributions into real config. That keeps every module inside its own namespace and makes it clear which module asked for what.
+
+| Contribution point | Type | Becomes |
+|---|---|---|
+| `vex.contrib.unfree.packages` | list of package names | allowed unfree packages, when `vex.core.nixpkgs.allowAllUnfree = false` |
+| `vex.contrib.firewall.tcp` / `.udp` | list of ports | `networking.firewall.allowedTCPPorts` / `allowedUDPPorts` |
+| `vex.contrib.firewall.interfaces.<name>.tcp` / `.udp` | list of ports | the same, on one interface only |
+| `vex.contrib.nix.substituters` | list of URLs | `nix.settings.substituters` |
+| `vex.contrib.nix.trustedPublicKeys` | list of keys | `nix.settings.trusted-public-keys` |
+
+```nix
+# modules/<name>/nixos.nix
+config = lib.mkIf cfg.enable {
+  services.syncthing.enable = true;          # owned by this module
+  vex.contrib.firewall.tcp = [ 22000 ];      # shared surface
+  vex.contrib.unfree.packages = [ "foo" ];
+};
+```
+
+Package lists (`environment.systemPackages`, `home.packages`) are not a contribution point: any module may add packages.
+
+`vex.core.nixpkgs.allowAllUnfree` defaults to `true`, so every unfree package is allowed today. Once modules declare their unfree packages, set it to `false` to allow only those listed. Standalone `mkUser` (Home Manager on its own, e.g. on macOS) still allows all unfree packages.
+
+Keep this list short: each new contribution point is a design decision, reviewed like an API change.
+
 ## Optional modules
 
 Optional modules are **not** auto-imported. Hosts and users that don't opt in never fetch or evaluate the module or its upstream inputs.

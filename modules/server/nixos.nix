@@ -149,9 +149,8 @@ in
           settings.bind = "${cfg.cache.listenAddress}:${toString cfg.cache.port}";
         };
 
-        # contrib: firewall.ports. Written directly until vex.core.firewall exists.
-        networking.firewall.interfaces = lib.genAttrs cfg.cache.allowedInterfaces (_: {
-          allowedTCPPorts = [ cfg.cache.port ];
+        vex.contrib.firewall.interfaces = lib.genAttrs cfg.cache.allowedInterfaces (_: {
+          tcp = [ cfg.cache.port ];
         });
       }
 

@@ -4,9 +4,8 @@
     ./nix.nix
     ./shell.nix
     ./networking.nix
+    ./contrib.nix
   ];
-
-  nixpkgs.config.allowUnfree = true;
 
   environment.systemPackages = with pkgs; [
     nvd
