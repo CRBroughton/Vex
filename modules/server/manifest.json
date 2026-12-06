@@ -48,6 +48,11 @@
             "minimum": 1,
             "type": "integer"
           },
+          "publish": {
+            "default": false,
+            "description": "After building a host, push the commit to the branch `built/<host>`\nin the fleet repo. Agents with `vex.agent.waitForBuild` follow that\nbranch, so they only ever see commits whose system is already in\nthe cache. Needs push access: an SSH `repo` URL and a deploy key\nwith write access in `sshDeployKeyFile`.",
+            "type": "boolean"
+          },
           "repo": {
             "description": "Git URL of the fleet repo. Usually the same as the agents' `vex.agent.repo`.",
             "type": "string"

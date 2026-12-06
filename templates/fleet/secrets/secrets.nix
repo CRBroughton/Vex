@@ -24,6 +24,8 @@ let
 in
 {
   "cache-key.age".publicKeys = admins ++ servers;
+  # Deploy key with write access: the builder pushes built/<host> branches.
+  "builder-key.age".publicKeys = admins ++ servers;
   "tailscale-key.age".publicKeys = admins ++ everyHost;
 }
 // builtins.listToAttrs (

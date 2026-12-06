@@ -10,5 +10,6 @@
   age.secrets = {
     cache-key.file = ../../secrets/cache-key.age;
     tailscale-key.file = ../../secrets/tailscale-key.age;
+    builder-key.file = ../../secrets/builder-key.age;
   };
 }

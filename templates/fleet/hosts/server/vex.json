@@ -2,20 +2,27 @@
   "host": "server",
   "system": "x86_64-linux",
   "stateVersion": "25.05",
-  "users": ["me"],
+  "users": [
+    "me"
+  ],
   "modules": {
     "tailscale": {
       "authKeyFile": "/run/agenix/tailscale-key"
     },
     "server": {
-      "cache": { "signKeyFile": "/run/agenix/cache-key" },
+      "cache": {
+        "signKeyFile": "/run/agenix/cache-key"
+      },
       "builder": {
         "enable": true,
-        "repo": "https://github.com/YOU/fleet.git"
+        "repo": "git@github.com:YOU/fleet.git",
+        "sshDeployKeyFile": "/run/agenix/builder-key",
+        "publish": true
       }
     },
     "agent": {
-      "repo": "https://github.com/YOU/fleet.git"
+      "repo": "https://github.com/YOU/fleet.git",
+      "waitForBuild": true
     }
   }
 }

@@ -58,6 +58,14 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-data
 
+  # Regression test for the fleet builder (eval failures, built/<host> publishing)
+  test-builder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-builder
+
   # Proves the fleet template (nix flake init -t vex#fleet) evaluates for both machines
   test-fleet-template:
     runs-on: ubuntu-latest

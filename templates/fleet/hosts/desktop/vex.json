@@ -2,7 +2,9 @@
   "host": "desktop",
   "system": "x86_64-linux",
   "stateVersion": "25.05",
-  "users": ["me"],
+  "users": [
+    "me"
+  ],
   "modules": {
     "desktop": {},
     "tailscale": {
@@ -13,7 +15,8 @@
       "cache": {
         "url": "http://server:5000",
         "publicKey": "REPLACE-WITH-OUTPUT-OF-just-cache-key"
-      }
+      },
+      "waitForBuild": true
     }
   }
 }

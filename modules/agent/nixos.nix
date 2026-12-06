@@ -20,6 +20,17 @@ in
       description = "Branch to follow. Point a host that needs approval at its own branch (e.g. `parents`) and merge into it to deploy.";
     };
 
+    waitForBuild = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Follow `built/<host name>` instead of `branch`. The fleet server's
+        builder (`vex.server.builder.publish`) moves that branch only after it
+        has built this host, so the machine never sees a commit whose system
+        isn't in the cache yet, and never builds it itself.
+      '';
+    };
+
     operation = lib.mkOption {
       type = lib.types.enum [
         "switch"
@@ -82,6 +93,10 @@ in
         message = "vex.agent and vex.autoUpgrade both switch the system; enable only one (vex.agent replaces vex.autoUpgrade).";
       }
       {
+        assertion = !(cfg.waitForBuild && cfg.branch != "main");
+        message = "vex.agent.waitForBuild follows built/<host>, which the fleet server moves along its builder branch; vex.agent.branch is not used then. Leave it at \"main\" or turn waitForBuild off.";
+      }
+      {
         assertion = (cfg.cache.url == null) == (cfg.cache.publicKey == null);
         message = "vex.agent.cache.url and vex.agent.cache.publicKey must be set together.";
       }
@@ -94,7 +109,7 @@ in
           name = "origin";
           url = cfg.repo;
           branches.main = {
-            name = cfg.branch;
+            name = if cfg.waitForBuild then "built/${config.networking.hostName}" else cfg.branch;
             inherit (cfg) operation;
           };
           poller.period = cfg.pollInterval;

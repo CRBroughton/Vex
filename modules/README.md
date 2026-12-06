@@ -157,6 +157,7 @@ The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-c
 | `vex.server.builder.systems` | list | the server's system | Systems to build for; other hosts are skipped. |
 | `vex.server.builder.keep` | int | `10` | Builds kept per host, so rollback targets stay in the cache. |
 | `vex.server.builder.sshDeployKeyFile` | string | `null` | SSH deploy key for a private fleet repo. |
+| `vex.server.builder.publish` | bool | `false` | After building a host, push the commit to `built/<host>` for agents with `waitForBuild`. Needs an SSH `repo` URL and a deploy key **with write access** in `sshDeployKeyFile`. |
 
 Generate a signing key once, keep the secret half in agenix, and give the public half to every machine that should trust the cache:
 
@@ -179,7 +180,7 @@ vex.server = {
 
 Check the cache from another machine on the tailnet: `curl http://server:5000/nix-cache-info`. Follow the builder with `journalctl -u vex-build-fleet -f`; run it now with `sudo systemctl start vex-build-fleet`. Builds are kept as GC roots under `/var/lib/vex-builder/gcroots/<host>/`.
 
-The builder and the agents both poll, so an agent can see a new commit before the server has built it, and then builds that commit itself. Give agents a longer `vex.agent.pollInterval` than the builder's `interval` plus a typical build time to make that rare.
+**Agents should wait for the build.** The builder and the agents both poll `main`, so an agent can see a new commit before the server has built it, and then builds that commit itself (seen on a real fleet: the agent picked up a push 9 seconds after it landed, a minute before the builder). With `builder.publish` the server pushes each commit to `built/<host>` once that host is built, and agents with `vex.agent.waitForBuild` follow that branch instead, so they only see commits whose system is in the cache. A host whose build fails is not published and stays on its last good commit. The fleet template sets both up (`just builder-key`).
 
 ## Fleet Agent (`vex.agent`) — VexOS only
 
@@ -190,6 +191,7 @@ Pull-based deploys: the machine watches the fleet repo and switches to `nixosCon
 | `vex.agent.enable` | bool | `false` | Enable the agent. |
 | `vex.agent.repo` | string | — | Git URL of the fleet repo. Required. |
 | `vex.agent.branch` | string | `"main"` | Branch to follow. Give a host that needs approval its own branch and merge into it to deploy. |
+| `vex.agent.waitForBuild` | bool | `false` | Follow `built/<host name>` instead of `branch`: the fleet server moves it only once this host's system is in the cache (`vex.server.builder.publish`), so the machine never builds anything itself. |
 | `vex.agent.operation` | `"switch"` \| `"boot"` | `"switch"` | `boot` applies the new system on the next reboot. |
 | `vex.agent.pollInterval` | int | `60` | Seconds between checks. |
 | `vex.agent.auth.sshDeployKeyFile` | string | `null` | SSH deploy key for a private repo (e.g. an agenix secret path). |

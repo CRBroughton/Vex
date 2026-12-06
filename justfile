@@ -72,6 +72,10 @@ test-data:
     cd playground && nix eval --raw '.#homeConfigurations.ada-mac.activationPackage.drvPath' --option allow-import-from-derivation false
 
 
+
+# Regression test for the fleet builder script (fixture fleet, local bare repo)
+test-builder:
+    nix shell nixpkgs#jq --command tests/build-fleet.sh
 # VM test: fleet server cache -> agent substitution, signature check, firewall (needs KVM; also run by `check`)
 test-vm:
     nix build .#checks.x86_64-linux.fleet-cache -L
@@ -130,6 +134,7 @@ ci:
     just test-data
     just test-cli
     just test-fleet-template
+    just test-builder
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -145,6 +150,7 @@ ci-check:
     just test-data
     just test-cli
     just test-fleet-template
+    just test-builder
     just test-home-darwin
 
 # Update flake inputs

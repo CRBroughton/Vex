@@ -74,6 +74,23 @@ cache-key:
     echo "Public key (put it in each machine's agent.cache.publicKey):"
     cat "$tmp/public"; echo
 
+# Lets the server's builder push built/<host> branches (vex.agent.waitForBuild):
+# an SSH key, encrypted for servers, added to the repo as a write deploy key.
+# Create the builder's deploy key for REPO (owner/name on GitHub)
+builder-key REPO:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    ssh-keygen -q -t ed25519 -N "" -C "vex-builder@{{ REPO }}" -f "$tmp/key"
+    (cd secrets && {{ agenix }} -e builder-key.age < "$tmp/key")
+    if command -v gh >/dev/null; then
+      gh repo deploy-key add "$tmp/key.pub" --repo {{ REPO }} --title vex-builder --allow-write
+      echo "Added a write deploy key to {{ REPO }}."
+    else
+      echo "Add this as a deploy key WITH write access (GitHub: Settings > Deploy keys):"
+      cat "$tmp/key.pub"
+    fi
+
 # Store a Tailscale auth key (reusable, pre-approved; from the admin console)
 tailscale-key:
     #!/usr/bin/env bash

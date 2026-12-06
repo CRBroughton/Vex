@@ -113,6 +113,11 @@
       "repo": {
         "description": "Git URL of the fleet repo. The agent deploys `nixosConfigurations.<networking.hostName>` from it.",
         "type": "string"
+      },
+      "waitForBuild": {
+        "default": false,
+        "description": "Follow `built/<host name>` instead of `branch`. The fleet server's\nbuilder (`vex.server.builder.publish`) moves that branch only after it\nhas built this host, so the machine never sees a commit whose system\nisn't in the cache yet, and never builds it itself.",
+        "type": "boolean"
       }
     },
     "required": [

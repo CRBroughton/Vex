@@ -128,6 +128,18 @@ in
         example = "/run/agenix/fleet-deploy-key";
         description = "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store.";
       };
+
+      publish = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          After building a host, push the commit to the branch `built/<host>`
+          in the fleet repo. Agents with `vex.agent.waitForBuild` follow that
+          branch, so they only ever see commits whose system is already in
+          the cache. Needs push access: an SSH `repo` URL and a deploy key
+          with write access in `sshDeployKeyFile`.
+        '';
+      };
     };
   };
 
@@ -173,6 +185,10 @@ in
             assertion = builderCfg.sshDeployKeyFile == null || lib.hasPrefix "/" builderCfg.sshDeployKeyFile;
             message = "vex.server.builder.sshDeployKeyFile must be an absolute path on the server.";
           }
+          {
+            assertion = !builderCfg.publish || builderCfg.sshDeployKeyFile != null;
+            message = "vex.server.builder.publish pushes built/<host> branches, so it needs vex.server.builder.sshDeployKeyFile: a deploy key with write access (and an SSH repo URL).";
+          }
         ];
 
         environment.systemPackages = [ buildFleet ];
@@ -189,6 +205,7 @@ in
             VEX_SYSTEMS = lib.concatStringsSep " " builderCfg.systems;
             VEX_HOSTS = lib.concatStringsSep " " builderCfg.hosts;
             VEX_SSH_KEY = lib.optionalString (builderCfg.sshDeployKeyFile != null) builderCfg.sshDeployKeyFile;
+            VEX_PUBLISH = lib.optionalString builderCfg.publish "1";
             HOME = "/var/lib/vex-builder";
           };
           serviceConfig = {

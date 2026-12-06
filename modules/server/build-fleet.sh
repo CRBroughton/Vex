@@ -8,7 +8,8 @@
 #   VEX_KEEP       builds to keep per host (required)
 #   VEX_SYSTEMS    space-separated systems this server builds, e.g. "x86_64-linux" (required)
 #   VEX_HOSTS      space-separated hosts to build; empty means every host whose system is in VEX_SYSTEMS
-#   VEX_SSH_KEY    SSH deploy key for a private repo (optional)
+#   VEX_SSH_KEY    SSH deploy key for a private repo, or with write access for VEX_PUBLISH (optional)
+#   VEX_PUBLISH    non-empty: after building a host, push the commit to built/<host> (optional)
 
 set -euo pipefail
 
@@ -48,6 +49,7 @@ else
   mapfile -t candidates < <(jq -r '.[]' <<<"$names")
 fi
 
+unpublished=
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$short"
 failed=()
 hosts=()
@@ -68,6 +70,18 @@ for host in "${hosts[@]}"; do
   if nix build --out-link "$roots/$host/$stamp" \
     "$flake#nixosConfigurations.\"$host\".config.system.build.toplevel"; then
     echo "vex: built $host at $short"
+    # Agents with vex.agent.waitForBuild follow built/<host>: they only see
+    # this commit now that its system is in the cache. Forced, because the
+    # branch is derived state: it follows main even across a history rewrite.
+    if [ -n "${VEX_PUBLISH:-}" ]; then
+      if git -C "$repo" push --quiet --force origin "$rev:refs/heads/built/$host"; then
+        echo "vex: published built/$host at $short"
+      else
+        echo "vex: FAILED to publish built/$host at $short" >&2
+        failed+=("$host")
+        unpublished=1
+      fi
+    fi
     # Oldest first by name (names start with a UTC timestamp); drop all but the newest VEX_KEEP.
     find "$roots/$host" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -r |
       tail -n +"$((VEX_KEEP + 1))" | while read -r old; do rm -f "$roots/$host/$old"; done
@@ -78,8 +92,11 @@ for host in "${hosts[@]}"; do
 done
 
 # Recorded even when a host fails: a broken commit is not retried every tick,
-# only when the branch moves again.
-echo "$rev" >"$VEX_STATE_DIR/last-rev"
+# only when the branch moves again. Not when a publish failed (e.g. network):
+# the next tick retries, and the builds are already in the store.
+if [ -z "$unpublished" ]; then
+  echo "$rev" >"$VEX_STATE_DIR/last-rev"
+fi
 
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "vex: failed hosts at $short: ${failed[*]}" >&2

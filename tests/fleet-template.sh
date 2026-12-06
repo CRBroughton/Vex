@@ -36,6 +36,7 @@ printf '[ "%s" ]\n' "$(cut -d' ' -f1,2 "$tmp/admin.pub")" >secrets/admins.nix
 j new-host server
 printf 'tskey-auth-test\n' | (cd secrets && agenix -e tailscale-key.age)
 j cache-key >/dev/null
+printf 'builder-deploy-key\n' | (cd secrets && agenix -e builder-key.age)
 j new-host desktop
 
 for h in server desktop; do
@@ -54,11 +55,13 @@ pass "_host-files extracts a matching, private host key"
 
 can_read() { (cd secrets && agenix -d "$2" -i "$(key "$1")") >/dev/null 2>&1; }
 can_read server cache-key.age || fail "server cannot read cache-key"
+can_read server builder-key.age || fail "server cannot read builder-key"
+can_read desktop builder-key.age && fail "desktop can read builder-key"
 can_read desktop cache-key.age && fail "desktop can read cache-key"
 can_read desktop tailscale-key.age || fail "desktop (added later) cannot read tailscale-key"
 can_read server tailscale-key.age || fail "server cannot read tailscale-key"
 can_read server hosts/desktop.age && fail "a host can read another host's key"
-pass "recipients: cache-key servers only, tailscale-key every host, host keys admins only"
+pass "recipients: cache-key and builder-key servers only, tailscale-key every host, host keys admins only"
 
 cp hosts/desktop/host-key.pub hosts/server/host-key.pub
 j _host-files server "$tmp/bad" 2>/dev/null && fail "_host-files accepted a mismatched key"
@@ -72,3 +75,12 @@ for host in server desktop; do
     --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null
 done
 pass "server and desktop build (dry run)"
+
+# The race fix is wired up: the server publishes built/<host>, agents follow it.
+ov=(--override-input vex "git+file://$repo" --no-write-lock-file)
+[ "$(nix eval --raw ".#nixosConfigurations.desktop.config.services.comin.remotes" "${ov[@]}" \
+  --apply 'rs: (builtins.head rs).branches.main.name' 2>/dev/null)" = built/desktop ] ||
+  fail "desktop's agent does not follow built/desktop"
+[ "$(nix eval --raw ".#nixosConfigurations.server.config.systemd.services.vex-build-fleet.environment.VEX_PUBLISH" "${ov[@]}" 2>/dev/null)" = 1 ] ||
+  fail "the server's builder does not publish"
+pass "builder publishes built/<host>; agents follow their own built/ branch"

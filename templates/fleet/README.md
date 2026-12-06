@@ -24,7 +24,7 @@ Secrets are encrypted to each machine's SSH host key, so the key has to exist be
 
 Needs `nix`, `just` and `ssh-keygen` on your machine, and root SSH (by key) to each target running any Linux.
 
-1. **Repo.** Push this directory to a git repo and replace `https://github.com/YOU/fleet.git` in every `hosts/*/vex.json`. For a private repo, also give each machine a read-only deploy key (`agent.auth.sshDeployKeyFile`, and `server.builder.sshDeployKeyFile` on the server) and use the `git@` URL.
+1. **Repo.** Push this directory to a git repo and replace `YOU/fleet` in every `hosts/*/vex.json` (the agents' `https://` URL and the builder's `git@` URL). The builder pushes over SSH (step 4); for a private repo, also give each machine a read-only deploy key (`agent.auth.sshDeployKeyFile`) and use the `git@` URL for the agents too.
 2. **You.** Put your SSH public key in `secrets/admins.nix`. Rename `users/me` to your user name, and `"me"` in each host's `users`.
 3. **Each machine's config.** Copy a host directory per machine (the directory name is the host name) and edit its `vex.json`. Then:
    ```bash
@@ -37,6 +37,7 @@ Needs `nix`, `just` and `ssh-keygen` on your machine, and root SSH (by key) to e
    just new-host desktop
    just tailscale-key          # paste a reusable, pre-approved auth key
    just cache-key              # prints the cache's public key
+   just builder-key YOU/fleet  # write deploy key so the builder can push built/<machine>
    ```
    Put the printed key in `agent.cache.publicKey` of every machine except the server. `just check`, commit, push.
 5. **Install the server first**, then each other machine. This **wipes the disk**:
@@ -52,7 +53,7 @@ For a machine that already runs NixOS and shouldn't be wiped: `just new-host <ma
 
 ## Day to day
 
-- **Change something:** edit, commit, push. The server builds within a minute; each machine pulls and switches (it fetches from the cache, so it builds nothing itself).
+- **Change something:** edit, commit, push. The server builds every machine within a minute and moves each one's `built/<machine>` branch once its system is in the cache. Each machine follows its own `built/` branch (`agent.waitForBuild`), so it only ever sees commits it can download, and never builds anything itself. A machine whose build fails stays on its last good commit.
 - **Roll back:** `just rollback` (`git revert HEAD` + push). Machines switch back to the previous configuration, already in the cache.
 - **Kernel or bootloader changes:** set `"operation": "boot"` in a machine's `agent` options to apply on next reboot instead of switching live.
 - **Status:** on any machine, `comin status`; on the server, `systemctl status vex-build-fleet` and `journalctl -u vex-build-fleet`.
