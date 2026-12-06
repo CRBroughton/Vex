@@ -1,6 +1,77 @@
 {
   "name": "shell",
   "description": "Fish, Starship, Zoxide, Zellij and CLI tools as a portable wrapped shell",
-  "platforms": ["linux", "darwin"],
-  "optional": false
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.direnv"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": true,
+        "description": "Enable the Vex default shell (Fish + Starship + Zoxide + Zellij + CLI tools), wrapped as a portable, self-contained fish binary. Set to false to manage your own shell.",
+        "type": "boolean"
+      },
+      "extraInit": {
+        "default": "",
+        "description": "Extra fish script appended into the wrapped Vex shell's init (after direnv/devenv hooks, before zellij auto-attach) — for env vars, aliases, or anything else home-manager's own programs.fish would normally carry, which this wrapped binary doesn't read.",
+        "type": "string"
+      },
+      "extraPackages": {
+        "default": [],
+        "description": "Extra packages made available on PATH inside the wrapped Vex fish shell.",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      },
+      "greeting": {
+        "default": "vex — Mod+/ for the cheatsheet (shortcuts, common commands)",
+        "description": "Fish greeting message shown in new interactive shells. Set to an empty string to disable it.",
+        "type": "string"
+      },
+      "zellij": {
+        "additionalProperties": false,
+        "properties": {
+          "theme": {
+            "additionalProperties": false,
+            "properties": {
+              "colors": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {
+                  "bg": "#121212",
+                  "black": "#121212",
+                  "blue": "#6394bf",
+                  "cyan": "#5eaab5",
+                  "fg": "#dbd7ca",
+                  "green": "#4d9375",
+                  "magenta": "#db889a",
+                  "orange": "#d4976c",
+                  "red": "#cb7676",
+                  "white": "#959da5",
+                  "yellow": "#e6cc77"
+                },
+                "description": "Zellij theme colors, as `{ fg, bg, black, red, green, yellow, blue, magenta, cyan, white, orange }` hex strings.",
+                "type": "object"
+              },
+              "name": {
+                "default": "vitesse-dark",
+                "description": "Name of the Zellij theme (both the selected theme and the block defining it below).",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
 }

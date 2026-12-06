@@ -1,6 +1,84 @@
 {
   "name": "desktop",
   "description": "niri compositor and noctalia shell",
-  "platforms": ["linux"],
-  "optional": false
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.niri",
+    "services.greetd",
+    "environment.sessionVariables.NIXOS_OZONE_WL",
+    "security.rtkit",
+    "programs.noctalia",
+    "programs.ghostty",
+    "wayland.windowManager.niri",
+    "fonts.fontconfig"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex desktop session (niri + noctalia).",
+        "type": "boolean"
+      },
+      "niri": {
+        "additionalProperties": false,
+        "properties": {
+          "accentColor": {
+            "default": "#333547",
+            "description": "Focus-ring color for the active window. The default matches the bundled wallpaper; see the README for deriving one from your own.",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "type": "string"
+          },
+          "enable": {
+            "default": false,
+            "description": "Whether to enable Niri, a scrollable-tiling Wayland compositor, as the desktop session.",
+            "type": "boolean"
+          },
+          "terminal": {
+            "additionalProperties": false,
+            "properties": {
+              "fontFamily": {
+                "default": "JetBrainsMono Nerd Font",
+                "description": "Font family used by the ghostty terminal.",
+                "type": "string"
+              },
+              "fontSize": {
+                "default": 14,
+                "description": "Font size used by the ghostty terminal.",
+                "type": "integer"
+              },
+              "theme": {
+                "default": "light:Gruvbox Light,dark:Gruvbox Dark",
+                "description": "Ghostty `theme` value, e.g. a single theme name or `light:<name>,dark:<name>`.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "noctalia": {
+        "additionalProperties": false,
+        "properties": {
+          "enable": {
+            "default": false,
+            "description": "Whether to enable system-level support for Noctalia (Bluetooth, UPower, power profiles).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "wallpaper": {
+        "description": "Wallpaper shown by Noctalia. If you change it, consider setting vex.desktop.niri.accentColor to match.",
+        "type": "string",
+        "x-nix-default": "a file bundled with Vex"
+      }
+    },
+    "type": "object"
+  }
 }

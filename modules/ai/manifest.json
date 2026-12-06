@@ -1,6 +1,37 @@
 {
   "name": "ai",
   "description": "Local AI assistant: Ollama on the system, Pi for each user",
-  "platforms": ["linux", "darwin"],
-  "optional": true
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": true,
+  "owns": [
+    "services.ollama",
+    "home.file.\".pi/agent/*"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex AI assistant (local Ollama model service).",
+        "type": "boolean"
+      },
+      "model": {
+        "default": "qwen2.5-coder:7b",
+        "description": "Ollama model to load for the Vex AI assistant.",
+        "type": "string"
+      },
+      "port": {
+        "default": 11434,
+        "description": "Port for the Ollama service.",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  }
 }

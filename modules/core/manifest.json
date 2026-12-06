@@ -1,6 +1,146 @@
 {
   "name": "core",
   "description": "Base system: Nix settings, unfree policy, NetworkManager, firmware, fish",
-  "platforms": ["linux"],
-  "optional": false
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "namespaces": [
+    "core",
+    "contrib"
+  ],
+  "owns": [
+    "nix.settings",
+    "nix.gc",
+    "nixpkgs.config",
+    "networking.firewall.allowedTCPPorts",
+    "networking.firewall.allowedUDPPorts",
+    "networking.firewall.interfaces",
+    "networking.networkmanager",
+    "hardware.enableRedistributableFirmware",
+    "programs.fish"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "contrib": {
+        "additionalProperties": false,
+        "properties": {
+          "firewall": {
+            "additionalProperties": false,
+            "properties": {
+              "interfaces": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "tcp": {
+                      "default": [],
+                      "description": "TCP ports to open.",
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    "udp": {
+                      "default": [],
+                      "description": "UDP ports to open.",
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "default": {},
+                "description": "Ports to open on specific network interfaces only.",
+                "type": "object"
+              },
+              "tcp": {
+                "default": [],
+                "description": "TCP ports to open.",
+                "items": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "udp": {
+                "default": [],
+                "description": "UDP ports to open.",
+                "items": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "nix": {
+            "additionalProperties": false,
+            "properties": {
+              "substituters": {
+                "default": [],
+                "description": "Extra binary caches to download from.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "trustedPublicKeys": {
+                "default": [],
+                "description": "Public keys of extra binary caches to trust.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "unfree": {
+            "additionalProperties": false,
+            "properties": {
+              "packages": {
+                "default": [],
+                "description": "Unfree package names (as `lib.getName` gives them) a module needs allowed.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "core": {
+        "additionalProperties": false,
+        "properties": {
+          "nixpkgs": {
+            "additionalProperties": false,
+            "properties": {
+              "allowAllUnfree": {
+                "default": true,
+                "description": "Allow every unfree package. When false, only packages listed in\n`vex.contrib.unfree.packages` are allowed, so each unfree package can\nbe traced to the module that asked for it.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
 }

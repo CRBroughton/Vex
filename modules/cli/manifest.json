@@ -1,6 +1,22 @@
 {
   "name": "cli",
   "description": "The vex CLI (project scaffolding via vex new)",
-  "platforms": ["linux", "darwin"],
-  "optional": false
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": true,
+        "description": "Install the vex CLI (project scaffolding via `vex new <template>`).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
 }

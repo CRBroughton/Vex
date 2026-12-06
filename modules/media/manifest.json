@@ -1,6 +1,109 @@
 {
   "name": "media",
   "description": "Media server via Nixarr: Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, Seerr, Transmission",
-  "platforms": ["linux"],
-  "optional": true
+  "platforms": [
+    "linux"
+  ],
+  "optional": true,
+  "owns": [
+    "nixarr"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "downloader": {
+        "additionalProperties": false,
+        "properties": {
+          "enable": {
+            "default": true,
+            "description": "Whether to run Transmission as the download client.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex media server (Nixarr: Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr).",
+        "type": "boolean"
+      },
+      "mediaDir": {
+        "default": "/data/media",
+        "description": "Root directory for the media library and downloads.",
+        "type": "string"
+      },
+      "openFirewall": {
+        "default": false,
+        "description": "Open service ports on the firewall. Leave off when reaching the stack over Tailscale.",
+        "type": "boolean"
+      },
+      "requests": {
+        "additionalProperties": false,
+        "properties": {
+          "enable": {
+            "default": true,
+            "description": "Whether to run Seerr as the single place to request shows and films.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "stateDir": {
+        "default": "/data/.state/nixarr",
+        "description": "Directory holding service state (databases, API keys, config).",
+        "type": "string"
+      },
+      "vpn": {
+        "additionalProperties": false,
+        "properties": {
+          "accessibleFrom": {
+            "default": [],
+            "description": "Extra IP ranges allowed to reach VPN-confined services (local ranges are included by Nixarr).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enable": {
+            "default": false,
+            "description": "Whether to enable routing selected media services through a WireGuard VPN namespace.",
+            "type": "boolean"
+          },
+          "services": {
+            "default": [
+              "transmission"
+            ],
+            "description": "Which services to confine to the VPN namespace.",
+            "items": {
+              "enum": [
+                "jellyfin",
+                "sonarr",
+                "radarr",
+                "prowlarr",
+                "bazarr",
+                "seerr",
+                "transmission"
+              ]
+            },
+            "type": "array"
+          },
+          "wgConf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to the WireGuard config file on the target machine,\ne.g. an agenix secret path. A string, not a Nix path, so the secret\nis never copied into the world-readable Nix store."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
 }

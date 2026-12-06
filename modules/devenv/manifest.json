@@ -1,6 +1,22 @@
 {
   "name": "devenv",
   "description": "devenv for per-project development environments",
-  "platforms": ["linux", "darwin"],
-  "optional": false
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": true,
+        "description": "Install devenv for declarative, per-project development environments.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
 }

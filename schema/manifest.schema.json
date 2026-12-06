@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CRBroughton/Vex/schema/manifest.schema.json",
+  "title": "Vex module manifest",
+  "description": "modules/<name>/manifest.json: what a Vex module is, where it runs, what it owns and what it contributes to.",
+  "type": "object",
+  "required": ["name", "description", "platforms", "optional", "owns", "contributes", "options"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "description": "Module name; must equal its directory name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "description": { "type": "string", "minLength": 1 },
+    "namespaces": {
+      "description": "vex.* attributes the module declares. Defaults to [name]; needed when the namespace differs from the name (auto-upgrade -> autoUpgrade) or there are several (core).",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+      "minItems": 1
+    },
+    "platforms": {
+      "description": "Systems (x86_64-linux) or kernels (linux, darwin) the module supports.",
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "optional": {
+      "description": "Optional modules are not auto-imported; hosts opt in through the flake's nixosModules / homeModules.",
+      "type": "boolean"
+    },
+    "owns": {
+      "description": "Raw NixOS / Home Manager option paths this module, and only this module, may set. A path covers everything below it; a trailing * matches any suffix.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "contributes": {
+      "description": "Contribution points (vex.contrib.<point>) the module adds to.",
+      "type": "array",
+      "items": { "enum": ["unfree", "firewall", "nix"] }
+    },
+    "options": {
+      "description": "JSON Schema of the module's vex.* options. Generated from the Nix declarations by `just manifests`; do not edit by hand.",
+      "type": "object"
+    }
+  }
+}

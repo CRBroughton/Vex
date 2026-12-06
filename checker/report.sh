@@ -11,14 +11,22 @@ json=$(nix eval --impure --json --file checker/direct.nix)
 
 echo "## Vex isolation report"
 echo
-echo "Writes each module file makes outside its \`vex.*\` namespace. Report-only for now."
+echo "What each module file writes, checked against its manifest (\`owns\`, \`contributes\`). Package lists, assertions and warnings are always allowed. Report-only for now."
 echo
 jq -r '
-  "| Module file | Scope | Writes outside vex.* | Priority overrides outside vex.* | Upstream imports |",
+  def paths: if . == [] then "none" else map("`" + .path + "`") | join(", ") end;
+  "| Module file | Undeclared writes | Other modules'"'"' vex.* options | Undeclared contributions | Priority overrides outside vex.* |",
   "|---|---|---|---|---|",
-  (.[] | "| `\(.file)` | \(.scope) | \(if .outside == [] then "none" else (.outside | map("`" + .path + "`") | join(", ")) end) | \(if .priorityOutside == [] then "none" else (.priorityOutside | map("`\(.path)` (\(.priority))") | join(", ")) end) | \(.imports | map(select(. == "<upstream module>")) | length) |")
+  (.files[] | "| `\(.file)` | \(.undeclared | paths) | \(.foreign | paths) | \(.undeclaredContrib | paths) | \(if .priorityOutside == [] then "none" else (.priorityOutside | map("`\(.path)` (\(.priority))") | join(", ")) end) |")
 ' <<<"$json"
 echo
 jq -r '
-  "**\(length)** module files, **\(map(select(.outside != [])) | length)** writing outside their namespace (\(map(.outside | length) | add) paths), **\(map(.priorityOutside | length) | add)** priority overrides outside a namespace."
+  if .conflicts == [] then "No ownership conflicts between manifests."
+  else "**Ownership conflicts:**\n" + (.conflicts | map("- \(.modules | join(" and ")) both own `\(.patterns[0])` / `\(.patterns[1])`") | join("\n"))
+  end
+' <<<"$json"
+echo
+jq -r '
+  .files as $f |
+  "**\($f | length)** module files; **\($f | map(.undeclared | length) | add)** undeclared writes, **\($f | map(.foreign | length) | add)** writes to other modules'"'"' options, **\($f | map(.undeclaredContrib | length) | add)** undeclared contributions, **\($f | map(.priorityOutside | length) | add)** priority overrides outside a namespace, **\(.conflicts | length)** ownership conflicts."
 ' <<<"$json"

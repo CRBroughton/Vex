@@ -1,6 +1,43 @@
 {
   "name": "tailscale",
   "description": "Tailscale, the fleet's private network",
-  "platforms": ["linux"],
-  "optional": false
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.tailscale"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "authKeyFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Absolute path to a Tailscale auth key (e.g. an agenix secret), so the\nmachine joins the tailnet on first boot without an interactive login.\nKept out of the Nix store. Leave null to run `tailscale up` by hand."
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Tailscale, the private network the fleet's machines and the Vex server talk over.",
+        "type": "boolean"
+      },
+      "extraUpFlags": {
+        "default": [],
+        "description": "Extra flags passed to `tailscale up`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  }
 }

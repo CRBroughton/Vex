@@ -1,6 +1,6 @@
 # The module registry: every directory under modules/ is one Vex module,
 #
-#   modules/<name>/manifest.json   name, description, platforms, optional
+#   modules/<name>/manifest.json   see schema/manifest.schema.json
 #   modules/<name>/nixos.nix       NixOS half (or nixos/default.nix), if any
 #   modules/<name>/home.nix        Home Manager half (or home/default.nix), if any
 #

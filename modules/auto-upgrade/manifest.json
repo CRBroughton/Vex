@@ -1,6 +1,67 @@
 {
   "name": "auto-upgrade",
   "description": "Scheduled nixos-rebuild upgrades (deprecated in favour of agent)",
-  "platforms": ["linux"],
-  "optional": false
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "namespaces": [
+    "autoUpgrade"
+  ],
+  "owns": [
+    "system.autoUpgrade"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "allowReboot": {
+        "default": false,
+        "description": "Whether to automatically reboot after kernel updates.",
+        "type": "boolean"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Automatic system upgrades.",
+        "type": "boolean"
+      },
+      "flags": {
+        "default": [],
+        "description": "Extra flags to pass to nixos-rebuild during an automatic upgrade.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "flake": {
+        "description": "The flake URL to upgrade from. Set this to your own config repo, not Vex itself.",
+        "type": "string"
+      },
+      "rebootWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "lower": {
+            "default": "03:00",
+            "description": "Start of the permitted reboot window.",
+            "type": "string"
+          },
+          "upper": {
+            "default": "05:00",
+            "description": "End of the permitted reboot window.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "schedule": {
+        "default": "04:00",
+        "description": "When to run upgrades (systemd calendar format).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "flake"
+    ],
+    "type": "object"
+  }
 }

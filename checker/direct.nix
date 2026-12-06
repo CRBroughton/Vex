@@ -13,28 +13,22 @@
 # modules on a Vex module's behalf (e.g. programs.niri enabling polkit) are
 # not seen; that needs a value diff against a baseline host.
 let
-  root = ./..;
-  vex = builtins.getFlake "git+file://${toString root}";
-  inherit (vex.inputs.nixpkgs) lib;
-  playground = root + "/playground";
+  inherit (import ./eval.nix)
+    root
+    vex
+    lib
+    registry
+    host
+    user
+    ;
 
-  # One host and one user with every Vex module imported, optional ones too.
-  host = vex.osLib.mkHost {
-    self = playground;
-    hostname = "server";
-    users = [ "demo" ];
-    externalModules = with vex.nixosModules; [
-      ai
-      media
-      server
-      agent
-    ];
-  };
-  user = vex.lib.mkUser {
-    self = playground;
-    user = "demo";
-    externalModules = [ vex.homeModules.ai ];
-  };
+  # Writes any module may make without declaring them.
+  alwaysAllowed = [
+    "environment.systemPackages"
+    "home.packages"
+    "assertions"
+    "warnings"
+  ];
 
   # modules/<name>/home.nix and modules/<name>/home/** are Home Manager code;
   # every other .nix file under modules/ is NixOS code.
@@ -79,6 +73,16 @@ let
     in
     if r.success then r.value else null;
 
+  keyed =
+    option:
+    builtins.elem option.type.name [
+      "attrsOf"
+      "lazyAttrsOf"
+    ];
+
+  # Keys that are not plain identifiers are quoted: home.file.".pi/agent/x".
+  quote = k: if builtins.match "[A-Za-z_][A-Za-z0-9_'-]*" k != null then k else ''"${k}"'';
+
   # Paths a config value writes, unwrapping the module system's properties.
   writes =
     options: path: priority: v:
@@ -106,6 +110,16 @@ let
       writes options path v.priority v.content
     else if type == "order" then
       writes options path priority v.content
+    else if path != [ ] && lib.isOption option && keyed option && safe builtins.isAttrs then
+      # attrsOf options (systemd.services, home.file, ...): one write per key,
+      # so a module can own `systemd.services.vex-build-fleet` alone.
+      map (
+        k:
+        leaf
+        // {
+          path = "${leaf.path}.${quote k}";
+        }
+      ) (builtins.attrNames v)
     else if path != [ ] && (option == null || lib.isOption option) then
       [ leaf ]
     else if safe (x: builtins.isAttrs x && !lib.isDerivation x) then
@@ -126,9 +140,42 @@ let
           "meta"
         ]);
       all = lib.unique (writes eval.options [ ] null config);
+
+      module' = registry.byName.${builtins.elemAt (lib.splitString "/" file) 1};
+      namespaces = module'.namespaces or [ module'.name ];
+      owns = module'.owns or [ ];
+      contributes = module'.contributes or [ ];
+
+      # `a.b` owns `a.b` and `a.b.c`; a trailing `*` matches any suffix.
+      covers =
+        pattern: path:
+        if lib.hasSuffix "*" pattern then
+          lib.hasPrefix (lib.removeSuffix "*" pattern) path
+        else
+          path == pattern || lib.hasPrefix "${pattern}." path;
+
+      vexNs = w: builtins.elemAt (lib.splitString "." w.path) 1;
+      isVex = w: lib.hasPrefix "vex." w.path;
+      outside = builtins.filter (w: !isVex w) all;
     in
     {
-      inherit file scope;
+      inherit file scope outside;
+      module = module'.name;
+      # Outside writes neither always allowed nor listed in the manifest's `owns`.
+      undeclared = builtins.filter (
+        w: !(builtins.elem w.path alwaysAllowed) && !(builtins.any (p: covers p w.path) owns)
+      ) outside;
+      # Writes to another module's vex.* options.
+      foreign = builtins.filter (
+        w: isVex w && vexNs w != "contrib" && !(builtins.elem (vexNs w) namespaces)
+      ) all;
+      # vex.contrib.<point> writes whose point is not in the manifest's `contributes`.
+      undeclaredContrib = builtins.filter (
+        w:
+        isVex w
+        && vexNs w == "contrib"
+        && !(builtins.elem (builtins.elemAt (lib.splitString "." w.path) 2) contributes)
+      ) all;
       imports = map (
         i:
         if builtins.isPath i || builtins.isString i then
@@ -136,7 +183,6 @@ let
         else
           "<upstream module>"
       ) (module.imports or [ ]);
-      outside = builtins.filter (w: !lib.hasPrefix "vex." w.path) all;
       priorityOutside = builtins.filter (w: w.priority != null && !lib.hasPrefix "vex." w.path) all;
     };
 
@@ -151,5 +197,37 @@ let
     inherit (user) config options pkgs;
     inherit (vex) inputs;
   };
+
+  # Two modules whose `owns` patterns overlap: each raw option has one owner.
+  claims = lib.concatMap (
+    m:
+    map (p: {
+      module = m.name;
+      pattern = p;
+    }) (m.owns or [ ])
+  ) registry.all;
+  overlaps =
+    a: b:
+    let
+      stem = p: lib.removeSuffix "*" p;
+    in
+    lib.hasPrefix (stem a) (stem b) || lib.hasPrefix (stem b) (stem a);
+  conflicts = lib.concatMap (
+    a:
+    map (b: {
+      modules = [
+        a.module
+        b.module
+      ];
+      patterns = [
+        a.pattern
+        b.pattern
+      ];
+    }) (builtins.filter (b: a.module < b.module && overlaps a.pattern b.pattern) claims)
+  ) claims;
 in
-map (scan "system" host systemArgs) systemFiles ++ map (scan "home" user homeArgs) homeFiles
+{
+  files =
+    map (scan "system" host systemArgs) systemFiles ++ map (scan "home" user homeArgs) homeFiles;
+  inherit conflicts;
+}

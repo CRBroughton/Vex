@@ -1,6 +1,127 @@
 {
   "name": "server",
   "description": "Fleet server: signed binary cache and builder for the fleet",
-  "platforms": ["linux"],
-  "optional": true
+  "platforms": [
+    "linux"
+  ],
+  "optional": true,
+  "owns": [
+    "services.harmonia",
+    "systemd.services.vex-build-fleet",
+    "systemd.timers.vex-build-fleet"
+  ],
+  "contributes": [
+    "firewall"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "builder": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "default": "main",
+            "description": "Branch to build.",
+            "type": "string"
+          },
+          "enable": {
+            "default": false,
+            "description": "Whether to enable building every fleet host whenever the fleet repo's branch moves, so machines download instead of building.",
+            "type": "boolean"
+          },
+          "hosts": {
+            "default": [],
+            "description": "Hosts to build. Empty builds every `nixosConfigurations` entry whose system is in `systems`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "interval": {
+            "default": "1min",
+            "description": "How long to wait after one check finishes before the next (systemd time span).",
+            "type": "string"
+          },
+          "keep": {
+            "default": 10,
+            "description": "Builds kept per host (as GC roots), so a rollback target is always in the cache.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Git URL of the fleet repo. Usually the same as the agents' `vex.agent.repo`.",
+            "type": "string"
+          },
+          "sshDeployKeyFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
+          },
+          "systems": {
+            "description": "Systems this server builds for. Hosts of other systems are skipped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-nix-default": "[ pkgs.stdenv.hostPlatform.system ]"
+          }
+        },
+        "required": [
+          "repo"
+        ],
+        "type": "object"
+      },
+      "cache": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedInterfaces": {
+            "description": "Network interfaces the cache port is opened on. Defaults to the\ntailnet only, so the cache is never reachable from the LAN or the\ninternet.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-nix-default": "[ config.services.tailscale.interfaceName ]"
+          },
+          "listenAddress": {
+            "default": "[::]",
+            "description": "Address the binary cache binds to. Reachability is limited by the\nfirewall instead (see `allowedInterfaces`), so the default binds to\nevery address.",
+            "type": "string"
+          },
+          "port": {
+            "default": 5000,
+            "description": "Port the binary cache (harmonia) listens on.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "signKeyFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to the cache's secret signing key on the server, e.g.\nan agenix secret path. A string, not a Nix path, so the key is never\ncopied into the world-readable Nix store. Generate one with\n`nix key generate-secret --key-name <name>-1`."
+          }
+        },
+        "type": "object"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex fleet server (binary cache and builder for the fleet's machines).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
 }

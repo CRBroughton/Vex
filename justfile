@@ -64,6 +64,14 @@ test-os-server:
 check-isolation:
     nix shell nixpkgs#jq --command checker/report.sh
 
+# Regenerate each module manifest's `options` block from its Nix option declarations
+manifests:
+    nix shell nixpkgs#jq nixpkgs#check-jsonschema --command checker/manifests.sh --write
+
+# Fail if any manifest is stale or does not match schema/manifest.schema.json (CI-safe)
+check-manifests:
+    nix shell nixpkgs#jq nixpkgs#check-jsonschema --command checker/manifests.sh
+
 # Format all Nix files
 fmt:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt {} +
@@ -94,6 +102,7 @@ ci:
     just lint
     just dead
     just check
+    just check-manifests
     just test-home
     just test-os
     just test-os-server
@@ -105,6 +114,7 @@ ci-check:
     just lint-check
     just dead-check
     just check
+    just check-manifests
     just test-home
     just test-os
     just test-os-server

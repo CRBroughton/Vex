@@ -1,6 +1,123 @@
 {
   "name": "agent",
   "description": "Fleet agent: pull-based deploys from the fleet repo via comin",
-  "platforms": ["linux"],
-  "optional": true
+  "platforms": [
+    "linux"
+  ],
+  "optional": true,
+  "owns": [
+    "services.comin"
+  ],
+  "contributes": [
+    "nix"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "allowedSignersFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "OpenSSH allowed-signers file. When set, only commits signed by a listed key are deployed."
+      },
+      "auth": {
+        "additionalProperties": false,
+        "properties": {
+          "accessTokenFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to a file holding an access token for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
+          },
+          "sshDeployKeyFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
+          }
+        },
+        "type": "object"
+      },
+      "branch": {
+        "default": "main",
+        "description": "Branch to follow. Point a host that needs approval at its own branch (e.g. `parents`) and merge into it to deploy.",
+        "type": "string"
+      },
+      "cache": {
+        "additionalProperties": false,
+        "properties": {
+          "publicKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Public key of the fleet server's cache. Required with `cache.url`; nothing unsigned by it is trusted."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "URL of the fleet server's binary cache (vex.server), so this machine downloads prebuilt paths instead of building them."
+          }
+        },
+        "type": "object"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex fleet agent (pull-based deploys from the fleet repo, via comin).",
+        "type": "boolean"
+      },
+      "operation": {
+        "default": "switch",
+        "description": "`switch` applies a new system straight away; `boot` applies it on the next reboot, so nothing changes under someone mid-use.",
+        "enum": [
+          "switch",
+          "boot"
+        ]
+      },
+      "pollInterval": {
+        "default": 60,
+        "description": "Seconds between checks of the fleet repo.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "repo": {
+        "description": "Git URL of the fleet repo. The agent deploys `nixosConfigurations.<networking.hostName>` from it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "repo"
+    ],
+    "type": "object"
+  }
 }

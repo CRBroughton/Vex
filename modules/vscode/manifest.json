@@ -1,6 +1,41 @@
 {
   "name": "vscode",
   "description": "VS Code with declarative extensions and settings",
-  "platforms": ["linux", "darwin"],
-  "optional": false
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.vscode",
+    "home.file.\"Applications/Visual Studio Code.app\""
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable VS Code, with declarative extensions and settings.",
+        "type": "boolean"
+      },
+      "extensions": {
+        "default": [],
+        "description": "Extra marketplace extensions, on top of Vex's own curated defaults. Source from pkgs.vscode-marketplace.<publisher>.<name> (overlay applied by mk-user.nix).",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      },
+      "package": {
+        "description": "The vscode package to use. Defaults to a darwin-ripgrep-patched vscode on darwin, plain vscode elsewhere.",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      },
+      "userSettings": {
+        "default": {},
+        "description": "Extra VS Code user settings, merged over Vex's own defaults.",
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
 }

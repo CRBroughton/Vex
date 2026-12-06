@@ -4,12 +4,28 @@ Each directory here is one Vex module:
 
 ```
 modules/<name>/
-├── manifest.json   # name, description, platforms, optional
+├── manifest.json   # what the module is, where it runs, what it owns
 ├── nixos.nix       # NixOS half (or nixos/default.nix), if any
 └── home.nix        # Home Manager half (or home/default.nix), if any
 ```
 
 `lib/modules.nix` reads the manifests. Modules not marked `"optional": true` are imported automatically: their NixOS halves by `mkHost`, their Home Manager halves by `mkHost` (for every user) and `mkUser`. `platforms` lists systems (`"x86_64-linux"`) or kernels (`"linux"`, `"darwin"`); `mkUser` only imports the Home Manager halves of modules that support its system, so Linux-only modules such as `desktop` never load on macOS.
+
+### manifest.json
+
+Validated against [`schema/manifest.schema.json`](../schema/manifest.schema.json) in CI.
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `name`, `description` | hand | Name (equals the directory) and one-line description. |
+| `namespaces` | hand, optional | The `vex.*` attributes the module declares, when not just `[name]` (e.g. `auto-upgrade` declares `vex.autoUpgrade`). |
+| `platforms` | hand | Systems or kernels the module supports. |
+| `optional` | hand | `true`: not auto-imported; hosts opt in via the flake's `nixosModules` / `homeModules`. |
+| `owns` | hand | Raw NixOS / Home Manager options only this module may set, e.g. `services.harmonia`, `systemd.services.vex-build-fleet`. A path covers everything below it; a trailing `*` matches any suffix. |
+| `contributes` | hand | Contribution points it adds to (`unfree`, `firewall`, `nix`). |
+| `options` | **generated** | JSON Schema of the module's `vex.*` options, generated from the Nix declarations. Options that can't be JSON (packages) are marked `x-nix-only`. Run `just manifests` after changing an option; CI fails on a stale manifest. |
+
+`just check-isolation` compares what each module writes against `owns` and `contributes` (see [`checker/`](../checker/README.md)).
 
 ## Contribution points
 

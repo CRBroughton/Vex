@@ -16,6 +16,7 @@ jobs:
       - run: nix run nixpkgs#just -- lint-check
       - run: nix run nixpkgs#just -- dead-check
       - run: nix run nixpkgs#just -- check
+      - run: nix run nixpkgs#just -- check-manifests
 
   # Proves Vex (mkUser / home-manager) evaluates and builds on a plain Nix runner
   test-home:

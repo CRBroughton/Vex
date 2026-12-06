@@ -1,6 +1,24 @@
 {
   "name": "neovim",
   "description": "Neovim configured via nvf",
-  "platforms": ["linux", "darwin"],
-  "optional": false
+  "platforms": [
+    "linux",
+    "darwin"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.nvf"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Neovim, configured via nvf (https://github.com/notashelf/nvf).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
 }
