@@ -195,6 +195,11 @@ in
 
         systemd.services.vex-build-fleet = {
           description = "Build every fleet host at the fleet repo's latest commit";
+          # The timer starts it. Restarting it during a switch would run a
+          # whole fleet build inside the deploy, and its failure would fail
+          # the deploy (seen live: a publish error marked the server's own
+          # deployment failed).
+          restartIfChanged = false;
           after = [ "network-online.target" ];
           wants = [ "network-online.target" ];
           environment = {

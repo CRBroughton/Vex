@@ -182,6 +182,8 @@ Check the cache from another machine on the tailnet: `curl http://server:5000/ni
 
 **Agents should wait for the build.** The builder and the agents both poll `main`, so an agent can see a new commit before the server has built it, and then builds that commit itself (seen on a real fleet: the agent picked up a push 9 seconds after it landed, a minute before the builder). With `builder.publish` the server pushes each commit to `built/<host>` once that host is built, and agents with `vex.agent.waitForBuild` follow that branch instead, so they only see commits whose system is in the cache. A host whose build fails is not published and stays on its last good commit. The fleet template sets both up (`just builder-key`).
 
+**If publishing breaks, deploy the server by hand.** With `waitForBuild` the server also deploys itself from `built/<server>`, so a builder that can't publish can't deliver its own fix either. Push the fix, then run `just deploy <server> you@<address>` (or `nixos-rebuild switch --flake .#<server> --target-host …`) once; from then on it updates itself again. `journalctl -u vex-build-fleet` shows publish errors, and a failed publish is retried every run.
+
 ## Fleet Agent (`vex.agent`) — VexOS only
 
 Pull-based deploys: the machine watches the fleet repo and switches to `nixosConfigurations.<networking.hostName>` whenever the followed branch changes, via [comin](https://github.com/nlewo/comin). With `cache.url` set it downloads prebuilt paths from the fleet server instead of building them. Replaces `vex.autoUpgrade`; enabling both is an error.

@@ -25,6 +25,9 @@ fi
 if [ ! -d "$repo/.git" ]; then
   git clone --quiet --no-checkout "$VEX_REPO" "$repo"
 fi
+# Follow VEX_REPO even when it changed since the clone (e.g. https -> SSH
+# for publishing): otherwise fetches and pushes keep using the old URL.
+git -C "$repo" remote set-url origin "$VEX_REPO"
 git -C "$repo" fetch --quiet origin "$VEX_BRANCH"
 rev=$(git -C "$repo" rev-parse FETCH_HEAD)
 

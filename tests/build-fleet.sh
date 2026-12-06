@@ -57,7 +57,7 @@ EOF
 
 build() { # runs the builder; prints its vex: lines, then exit=<code>
   local code=0
-  VEX_REPO="file://$tmp/origin.git" VEX_BRANCH=main VEX_STATE_DIR="$tmp/state" \
+  VEX_REPO="file://$tmp/${ORIGIN:-origin.git}" VEX_BRANCH=main VEX_STATE_DIR="$tmp/state" \
     VEX_KEEP=2 VEX_SYSTEMS=x86_64-linux VEX_PUBLISH="${PUBLISH-1}" \
     bash "$script" >"$tmp/out" 2>&1 || code=$?
   grep '^vex:' "$tmp/out" || true
@@ -100,6 +100,20 @@ out=$(build)
 grep -q "vex: published built/good" <<<"$out" || fail "failed publish not retried: $out"
 [ "$(branch built/good)" = "$rev3" ] || fail "built/good not at the retried commit"
 pass "a failed publish is retried on the next run"
+
+# VEX_REPO changes after the clone (seen live: https -> SSH for publishing):
+# the builder must fetch from and publish to the new URL.
+git clone -q --bare "$tmp/origin.git" "$tmp/moved.git"
+git remote set-url origin "$tmp/moved.git"
+fleet moved
+rev_moved=$(git rev-parse HEAD)
+out=$(ORIGIN=moved.git build)
+grep -q "vex: published built/good" <<<"$out" || fail "did not publish after VEX_REPO changed: $out"
+[ "$(git -C "$tmp/moved.git" rev-parse --verify --quiet refs/heads/built/good)" = "$rev_moved" ] ||
+  fail "built/good not published to the new VEX_REPO"
+git remote set-url origin "$tmp/origin.git"
+git push -q origin HEAD:main
+pass "a changed VEX_REPO is followed for fetch and publish"
 
 # Without VEX_PUBLISH nothing is pushed.
 fleet four
