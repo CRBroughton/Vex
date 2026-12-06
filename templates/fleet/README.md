@@ -53,7 +53,7 @@ For a machine that already runs NixOS and shouldn't be wiped: `just new-host <ma
 
 ## Day to day
 
-- **Change something:** edit, commit, push. The server builds every machine within a minute and moves each one's `built/<machine>` branch once its system is in the cache. Each machine follows its own `built/` branch (`agent.waitForBuild`), so it only ever sees commits it can download, and never builds anything itself. A machine whose build fails stays on its last good commit.
+- **Change something:** edit, `just check` (catches unknown modules, misspelt options and wrong types in seconds, with hints), commit, push. The server builds every machine within a minute and moves each one's `built/<machine>` branch once its system is in the cache. Each machine follows its own `built/` branch (`agent.waitForBuild`), so it only ever sees commits it can download, and never builds anything itself. A machine whose build fails stays on its last good commit.
 - **Roll back:** `just rollback` (`git revert HEAD` + push). Machines switch back to the previous configuration, already in the cache.
 - **Kernel or bootloader changes:** set `"operation": "boot"` in a machine's `agent` options to apply on next reboot instead of switching live.
 - **Status:** on any machine, `comin status`; on the server, `systemctl status vex-build-fleet` and `journalctl -u vex-build-fleet`.

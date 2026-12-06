@@ -76,6 +76,16 @@ for host in server desktop; do
 done
 pass "server and desktop build (dry run)"
 
+# vex check accepts the generated fleet and names a mistake in it.
+vex=$(nix build "git+file://$repo#vex" --no-link --print-out-paths 2>/dev/null)
+"$vex/bin/vex" check . >/dev/null || fail "vex check rejects the generated fleet"
+cp hosts/desktop/vex.json "$tmp/desktop.json"
+jq '.modules.agent.waitForBild = true' "$tmp/desktop.json" >hosts/desktop/vex.json
+out=$("$vex/bin/vex" check . 2>&1) && fail "vex check accepted a misspelt option"
+grep -q 'unknown option "waitForBild" (did you mean "waitForBuild"?)' <<<"$out" || fail "vex check gave no hint: $out"
+cp "$tmp/desktop.json" hosts/desktop/vex.json
+pass "vex check accepts the fleet and catches a misspelt option"
+
 # The race fix is wired up: the server publishes built/<host>, agents follow it.
 ov=(--override-input vex "git+file://$repo" --no-write-lock-file)
 [ "$(nix eval --raw ".#nixosConfigurations.desktop.config.services.comin.remotes" "${ov[@]}" \

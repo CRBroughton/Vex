@@ -1,0 +1,10 @@
+{"name":"server","description":"Server","platforms":["linux"],"optional":true,"owns":[],"contributes":[],
+ "options":{"type":"object","additionalProperties":false,"properties":{
+   "enable":{"type":"boolean","default":false},
+   "cache":{"type":"object","additionalProperties":false,"properties":{
+     "port":{"type":"integer","minimum":0,"maximum":65535,"default":5000},
+     "signKeyFile":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null}}},
+   "builder":{"type":"object","additionalProperties":false,"required":["repo"],"properties":{
+     "enable":{"type":"boolean","default":false},"repo":{"type":"string"},
+     "operation":{"enum":["switch","boot"]}}},
+   "extraPackages":{"x-nix-only":true,"x-nix-type":"package"}}}}

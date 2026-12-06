@@ -49,6 +49,7 @@ test-cli:
     cd cli && nix shell nixpkgs#go --command go vet ./...
     cd cli && nix shell nixpkgs#go --command go test ./...
     nix build .#vex --no-link
+    VEX=$(nix build .#vex --no-link --print-out-paths) && "$VEX/bin/vex" check templates/fleet && "$VEX/bin/vex" check playground
 
 # Build the Vex Home activation package (proves mkUser evaluates/builds)
 test-home:
@@ -81,7 +82,7 @@ test-vm:
     nix build .#checks.x86_64-linux.fleet-cache -L
 # Run the fleet template as a user would: host keys, secret recipients, both machines build
 test-fleet-template:
-    tests/fleet-template.sh
+    nix shell nixpkgs#jq --command tests/fleet-template.sh
 
 # Report writes each module makes outside its vex.* namespace (report-only, see checker/)
 check-isolation:

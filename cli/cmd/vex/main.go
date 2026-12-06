@@ -7,38 +7,69 @@ import (
 	"os"
 	"strings"
 
+	"github.com/CRBroughton/vex/cli/internal/catalog"
+	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/scaffold"
 )
 
-// templatesDir is set at build time (-ldflags -X) to the templates baked
-// into the Nix store, so `vex new` works offline. VEX_TEMPLATES overrides
-// it, for `go run` during development.
-var templatesDir = ""
+// Set at build time (-ldflags -X) to the templates, modules and schemas
+// baked into the Nix store, so vex works offline. VEX_TEMPLATES,
+// VEX_MODULES and VEX_SCHEMA override them, for `go run` during development.
+var (
+	templatesDir = ""
+	modulesDir   = ""
+	schemaDir    = ""
+)
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	dir := templatesDir
-	if env := os.Getenv("VEX_TEMPLATES"); env != "" {
-		dir = env
+func dir(baked, env string) string {
+	if v := os.Getenv(env); v != "" {
+		return v
 	}
-	templates, err := scaffold.List(dir)
-	if err != nil {
+	return baked
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stdout)
+		return 0
+	}
+	switch args[0] {
+	case "new":
+		return runNew(args[1:], stdin, stdout, stderr)
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
+	case "help", "-h", "--help":
+		usage(stdout)
+		return 0
+	}
+	fmt.Fprintf(stderr, "error: unknown command %q\n", args[0])
+	usage(stderr)
+	return 1
+}
+
+func usage(w io.Writer) {
+	templates, _ := scaffold.List(dir(templatesDir, "VEX_TEMPLATES"))
+	fmt.Fprintln(w, "vex — an opinionated, declarative developer environment")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "Usage:")
+	fmt.Fprintln(w, "  vex new <template> [directory]   start a project from a template")
+	fmt.Fprintf(w, "      templates: %s\n", strings.Join(templates, ", "))
+	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
+}
+
+func runNew(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	templates := dir(templatesDir, "VEX_TEMPLATES")
+	if _, err := scaffold.List(templates); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-
-	if len(args) == 0 || args[0] != "new" {
-		usage(stdout, templates)
-		return 0
-	}
-
-	args = args[1:]
 	if len(args) == 0 || args[0] == "" {
 		fmt.Fprintln(stderr, "error: missing template name")
-		usage(stdout, templates)
+		usage(stdout)
 		return 1
 	}
 	template, target := args[0], "."
@@ -46,8 +77,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		target = args[1]
 	}
 
-	err = scaffold.New(scaffold.Options{
-		TemplatesDir: dir,
+	err := scaffold.New(scaffold.Options{
+		TemplatesDir: templates,
 		Template:     template,
 		Dir:          target,
 		Prompter:     scaffold.NewPrompter(stdin, stderr, isTerminal(stdin)),
@@ -57,18 +88,50 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		if _, unknown := err.(scaffold.UnknownTemplateError); unknown {
-			usage(stdout, templates)
+			usage(stdout)
 		}
 		return 1
 	}
 	return 0
 }
 
-func usage(w io.Writer, templates []string) {
-	fmt.Fprintln(w, "vex — an opinionated, declarative developer environment")
-	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "Usage: vex new <template> [directory]")
-	fmt.Fprintf(w, "  Templates: %s\n", strings.Join(templates, ", "))
+func loadCatalog() (*catalog.Catalog, error) {
+	return catalog.Load(dir(modulesDir, "VEX_MODULES"), dir(schemaDir, "VEX_SCHEMA"))
+}
+
+func runCheck(args []string, stdout, stderr io.Writer) int {
+	root := "."
+	if len(args) > 0 {
+		root = args[0]
+	}
+	cat, err := loadCatalog()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	f, err := fleet.Load(root)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	problems := fleet.Check(f, cat)
+	for _, p := range problems {
+		fmt.Fprintln(stderr, p)
+	}
+	if len(problems) > 0 {
+		fmt.Fprintf(stderr, "%d problem%s\n", len(problems), plural(len(problems)))
+		return 1
+	}
+	fmt.Fprintf(stdout, "ok: %d host%s, %d user%s\n",
+		len(f.Hosts), plural(len(f.Hosts)), len(f.Users), plural(len(f.Users)))
+	return 0
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // isTerminal reports whether r is a character device: prompts are only

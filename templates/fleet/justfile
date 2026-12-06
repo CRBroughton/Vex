@@ -102,8 +102,9 @@ tailscale-key:
 rekey:
     cd secrets && {{ agenix }} -r
 
-# Evaluate every machine
+# Check every vex.json against the modules (seconds, with hints), then evaluate every machine
 check:
+    nix run --inputs-from . vex -- check
     nix flake check
 
 # Undo the last commit and deploy that (every agent follows within a minute)
