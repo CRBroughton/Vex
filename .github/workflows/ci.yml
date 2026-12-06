@@ -41,6 +41,15 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-os-server
 
+  # Isolation report: writes each module makes outside its vex.* namespace.
+  # Report-only; shown in the job summary. Fails only if evaluation fails.
+  check-isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- check-isolation >> "$GITHUB_STEP_SUMMARY"
+
   # Proves Vex (mkUser / home-manager) evaluates and builds on macOS
   test-home-darwin:
     runs-on: macos-latest

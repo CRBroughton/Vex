@@ -60,6 +60,10 @@ test-os:
 test-os-server:
     cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
+# Report writes each module makes outside its vex.* namespace (report-only, see checker/)
+check-isolation:
+    nix shell nixpkgs#jq --command checker/report.sh
+
 # Format all Nix files
 fmt:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt {} +
