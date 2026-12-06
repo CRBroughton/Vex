@@ -11,6 +11,10 @@
       enable = true;
       # Placeholder path; on a real server, point this at an agenix secret.
       cache.signKeyFile = "/var/lib/vex/cache-key";
+      builder = {
+        enable = true;
+        repo = "https://github.com/acmecorp/acme-fleet.git";
+      };
     };
 
     tailscale.enable = true;

@@ -83,7 +83,7 @@ First run: open Seerr once, sign in with Jellyfin, and add Sonarr/Radarr with th
 
 ## Fleet Server (`vex.server`) — VexOS only
 
-The Vex fleet server. For now it is a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)) that the fleet's machines download prebuilt systems from, reachable over Tailscale only.
+The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)), reachable over Tailscale only, plus an optional builder that builds every host whenever the fleet repo changes. Machines running `vex.agent` with `cache.url` set then download their systems instead of building them.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -91,7 +91,15 @@ The Vex fleet server. For now it is a signed binary cache ([harmonia](https://gi
 | `vex.server.cache.port` | port | `5000` | Port the cache listens on. |
 | `vex.server.cache.listenAddress` | string | `"[::]"` | Address the cache binds to. The firewall limits who can reach it. |
 | `vex.server.cache.signKeyFile` | string | `null` | Absolute path to the cache's secret signing key on the server (e.g. an agenix secret). Required. |
-| `vex.server.cache.allowedInterfaces` | list | `["tailscale0"]` | Interfaces the cache port is opened on. |
+| `vex.server.cache.allowedInterfaces` | list | Tailscale interface | Interfaces the cache port is opened on. |
+| `vex.server.builder.enable` | bool | `false` | Build every host when the fleet repo's branch moves. |
+| `vex.server.builder.repo` | string | — | Git URL of the fleet repo. Required with the builder. |
+| `vex.server.builder.branch` | string | `"main"` | Branch to build. |
+| `vex.server.builder.interval` | string | `"1min"` | Pause between checks (systemd time span). |
+| `vex.server.builder.hosts` | list | `[]` | Hosts to build; empty means every host whose system is in `systems`. |
+| `vex.server.builder.systems` | list | the server's system | Systems to build for; other hosts are skipped. |
+| `vex.server.builder.keep` | int | `10` | Builds kept per host, so rollback targets stay in the cache. |
+| `vex.server.builder.sshDeployKeyFile` | string | `null` | SSH deploy key for a private fleet repo. |
 
 Generate a signing key once, keep the secret half in agenix, and give the public half to every machine that should trust the cache:
 
@@ -105,10 +113,16 @@ nix key convert-secret-to-public < vex-cache-key   # vex-cache-1:… (public)
 vex.server = {
   enable = true;
   cache.signKeyFile = config.age.secrets.vex-cache-key.path; # keep it out of the Nix store
+  builder = {
+    enable = true;
+    repo = "https://github.com/yourname/fleet.git";
+  };
 };
 ```
 
-Check it from another machine on the tailnet: `curl http://server:5000/nix-cache-info`.
+Check the cache from another machine on the tailnet: `curl http://server:5000/nix-cache-info`. Follow the builder with `journalctl -u vex-build-fleet -f`; run it now with `sudo systemctl start vex-build-fleet`. Builds are kept as GC roots under `/var/lib/vex-builder/gcroots/<host>/`.
+
+The builder and the agents both poll, so an agent can see a new commit before the server has built it, and then builds that commit itself. Give agents a longer `vex.agent.pollInterval` than the builder's `interval` plus a typical build time to make that rare.
 
 ## Fleet Agent (`vex.agent`) — VexOS only
 

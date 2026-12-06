@@ -1,0 +1,73 @@
+# Builds every host of the fleet repo whenever its branch moves, so the
+# server's binary cache already holds each machine's system before the
+# machine's agent asks for it. Configured through the environment:
+#
+#   VEX_REPO       git URL of the fleet repo (required)
+#   VEX_BRANCH     branch to follow (required)
+#   VEX_STATE_DIR  clone, GC roots and last built revision live here (required)
+#   VEX_KEEP       builds to keep per host (required)
+#   VEX_SYSTEMS    space-separated systems this server builds, e.g. "x86_64-linux" (required)
+#   VEX_HOSTS      space-separated hosts to build; empty means every host whose system is in VEX_SYSTEMS
+#   VEX_SSH_KEY    SSH deploy key for a private repo (optional)
+
+set -euo pipefail
+
+: "${VEX_REPO:?}" "${VEX_BRANCH:?}" "${VEX_STATE_DIR:?}" "${VEX_KEEP:?}" "${VEX_SYSTEMS:?}"
+
+repo="$VEX_STATE_DIR/repo"
+roots="$VEX_STATE_DIR/gcroots"
+
+if [ -n "${VEX_SSH_KEY:-}" ]; then
+  export GIT_SSH_COMMAND="ssh -i $VEX_SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+fi
+
+if [ ! -d "$repo/.git" ]; then
+  git clone --quiet --no-checkout "$VEX_REPO" "$repo"
+fi
+git -C "$repo" fetch --quiet origin "$VEX_BRANCH"
+rev=$(git -C "$repo" rev-parse FETCH_HEAD)
+
+if [ "$rev" = "$(cat "$VEX_STATE_DIR/last-rev" 2>/dev/null || true)" ]; then
+  exit 0
+fi
+
+flake="git+file://$repo?rev=$rev"
+short=${rev:0:12}
+echo "vex: building $VEX_BRANCH at $short"
+
+if [ -n "${VEX_HOSTS:-}" ]; then
+  read -ra hosts <<<"$VEX_HOSTS"
+else
+  read -ra system_list <<<"$VEX_SYSTEMS"
+  systems=$(printf '"%s" ' "${system_list[@]}")
+  mapfile -t hosts < <(
+    nix eval --json "$flake#nixosConfigurations" --apply \
+      "cs: builtins.filter (n: builtins.elem cs.\${n}.config.nixpkgs.hostPlatform.system [ $systems]) (builtins.attrNames cs)" |
+      jq -r '.[]'
+  )
+fi
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)-$short"
+failed=()
+for host in "${hosts[@]}"; do
+  mkdir -p "$roots/$host"
+  if nix build --out-link "$roots/$host/$stamp" \
+    "$flake#nixosConfigurations.\"$host\".config.system.build.toplevel"; then
+    echo "vex: built $host at $short"
+    # Oldest first by name (names start with a UTC timestamp); drop all but the newest VEX_KEEP.
+    find "$roots/$host" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -r |
+      tail -n +"$((VEX_KEEP + 1))" | while read -r old; do rm -f "$roots/$host/$old"; done
+  else
+    echo "vex: FAILED $host at $short" >&2
+    failed+=("$host")
+  fi
+done
+
+# Recorded even when a host fails: a broken commit is not retried every tick,
+# only when the branch moves again.
+echo "$rev" >"$VEX_STATE_DIR/last-rev"
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "vex: failed hosts at $short: ${failed[*]}" >&2
+  exit 1
+fi
