@@ -101,6 +101,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "priority": {
+            "default": 30,
+            "description": "Cache priority advertised to clients; Nix tries lower numbers first.\ncache.nixos.org is 40, so the default makes machines fetch from the\nfleet server before the internet.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "signKeyFile": {
             "anyOf": [
               {

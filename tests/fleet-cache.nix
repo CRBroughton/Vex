@@ -70,6 +70,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("cache is reachable on the allowed interface"):
         client.wait_until_succeeds("curl -sf http://server:5000/nix-cache-info | grep -q StoreDir")
+        client.succeed("curl -sf http://server:5000/nix-cache-info | grep -q 'Priority: 30'")
 
     with subtest("cache port is open only on the allowed interface"):
         server.succeed("iptables -S nixos-fw | grep -- '-i eth1' | grep -q 'dport 5000'")

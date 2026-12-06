@@ -145,6 +145,7 @@ The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-c
 |--------|------|---------|-------------|
 | `vex.server.enable` | bool | `false` | Enable the fleet server. |
 | `vex.server.cache.port` | port | `5000` | Port the cache listens on. |
+| `vex.server.cache.priority` | int | `30` | Priority advertised to clients (lower is tried first; cache.nixos.org is 40), so machines prefer the fleet server. |
 | `vex.server.cache.listenAddress` | string | `"[::]"` | Address the cache binds to. The firewall limits who can reach it. |
 | `vex.server.cache.signKeyFile` | string | `null` | Absolute path to the cache's secret signing key on the server (e.g. an agenix secret). Required. |
 | `vex.server.cache.allowedInterfaces` | list | Tailscale interface | Interfaces the cache port is opened on. |

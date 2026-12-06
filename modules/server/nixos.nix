@@ -33,6 +33,16 @@ in
         description = "Port the binary cache (harmonia) listens on.";
       };
 
+      priority = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 30;
+        description = ''
+          Cache priority advertised to clients; Nix tries lower numbers first.
+          cache.nixos.org is 40, so the default makes machines fetch from the
+          fleet server before the internet.
+        '';
+      };
+
       listenAddress = lib.mkOption {
         type = lib.types.str;
         default = "[::]";
@@ -146,7 +156,10 @@ in
         services.harmonia.cache = {
           enable = true;
           signKeyPaths = lib.optional (cfg.cache.signKeyFile != null) cfg.cache.signKeyFile;
-          settings.bind = "${cfg.cache.listenAddress}:${toString cfg.cache.port}";
+          settings = {
+            bind = "${cfg.cache.listenAddress}:${toString cfg.cache.port}";
+            inherit (cfg.cache) priority;
+          };
         };
 
         vex.contrib.firewall.interfaces = lib.genAttrs cfg.cache.allowedInterfaces (_: {

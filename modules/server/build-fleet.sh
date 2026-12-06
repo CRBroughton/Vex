@@ -36,19 +36,33 @@ short=${rev:0:12}
 echo "vex: building $VEX_BRANCH at $short"
 
 if [ -n "${VEX_HOSTS:-}" ]; then
-  read -ra hosts <<<"$VEX_HOSTS"
+  read -ra candidates <<<"$VEX_HOSTS"
 else
-  read -ra system_list <<<"$VEX_SYSTEMS"
-  systems=$(printf '"%s" ' "${system_list[@]}")
-  mapfile -t hosts < <(
-    nix eval --json "$flake#nixosConfigurations" --apply \
-      "cs: builtins.filter (n: builtins.elem cs.\${n}.config.nixpkgs.hostPlatform.system [ $systems]) (builtins.attrNames cs)" |
-      jq -r '.[]'
-  )
+  # Names only: evaluating every host here would let one broken host hide
+  # all the others. (Not a process substitution: its failure would be lost.)
+  if ! names=$(nix eval --json "$flake#nixosConfigurations" --apply builtins.attrNames); then
+    echo "vex: FAILED: the fleet flake does not evaluate at $short" >&2
+    echo "$rev" >"$VEX_STATE_DIR/last-rev"
+    exit 1
+  fi
+  mapfile -t candidates < <(jq -r '.[]' <<<"$names")
 fi
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$short"
 failed=()
+hosts=()
+for host in "${candidates[@]}"; do
+  # pkgs' platform is always set, unlike config.nixpkgs.hostPlatform.
+  if ! system=$(nix eval --raw "$flake#nixosConfigurations.\"$host\".pkgs.stdenv.hostPlatform.system"); then
+    echo "vex: FAILED $host at $short (does not evaluate)" >&2
+    failed+=("$host")
+  elif [[ " $VEX_SYSTEMS " == *" $system "* ]]; then
+    hosts+=("$host")
+  else
+    echo "vex: skipping $host ($system)"
+  fi
+done
+
 for host in "${hosts[@]}"; do
   mkdir -p "$roots/$host"
   if nix build --out-link "$roots/$host/$stamp" \

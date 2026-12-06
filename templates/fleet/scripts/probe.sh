@@ -26,6 +26,7 @@ fi
 echo "network: static; add to extra.nix:"
 cat <<NIX
   networking = {
+    networkmanager.enable = false; # static config; NetworkManager would never report "online"
     usePredictableInterfaceNames = false; # the first NIC is eth0
     useDHCP = false;
     interfaces.eth0.ipv4.addresses = [
