@@ -2,6 +2,7 @@
   lib,
   buildGoModule,
   git,
+  makeWrapper,
 }:
 
 buildGoModule {
@@ -30,6 +31,13 @@ buildGoModule {
 
   # The publish tests drive real git repos.
   nativeCheckInputs = [ git ];
+
+  # vex reads and writes the fleet repo with git, also over ssh vex@server,
+  # where the session has a bare PATH. Suffixed: the user's own git wins.
+  nativeBuildInputs = [ makeWrapper ];
+  postInstall = ''
+    wrapProgram $out/bin/vex --suffix PATH : ${lib.makeBinPath [ git ]}
+  '';
 
   # Templates, module manifests and schemas are copied into the store and
   # their paths baked in, so vex works fully offline: no network fetch, no

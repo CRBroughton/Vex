@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/jsonx"
 	"github.com/CRBroughton/vex/cli/internal/status"
 )
 
@@ -40,7 +42,7 @@ func newHarness(t *testing.T, person *access.Person) *harness {
 			t.Fatal(err)
 		}
 	}
-	write("hosts/desk/vex.json", `{"host": "desk", "system": "x86_64-linux", "stateVersion": "25.05", "users": ["ada"], "modules": {"tailscale": {"authKeyFile": "/run/k"}}}`)
+	write("hosts/desk/vex.json", `{"host": "desk", "system": "x86_64-linux", "stateVersion": "25.05", "users": ["ada"], "modules": {"agent": {"repo": "r"}, "tailscale": {"authKeyFile": "/run/k"}}}`)
 	write("hosts/server/vex.json", `{"host": "server", "system": "x86_64-linux", "stateVersion": "25.05", "modules": {}}`)
 	write("users/ada/vex.json", `{"modules": {"git": {}}}`)
 	f, err := fleet.Load(dir)
@@ -238,5 +240,59 @@ func TestSmallTerminal(t *testing.T) {
 	h.m, _ = h.update(tea.WindowSizeMsg{Width: 50, Height: 10})
 	if s := h.m.View(); !strings.Contains(s, "at least 70×16") {
 		t.Fatal(s)
+	}
+}
+
+func TestAgentIsNotListed(t *testing.T) {
+	h := newHarness(t, admin)
+	h.press("down", "2")
+	if s := h.screen(t); strings.Contains(s, "agent") {
+		t.Fatalf("the agent is listed:\n%s", s)
+	}
+}
+
+func TestTurningOnAsksForRequiredOptions(t *testing.T) {
+	h := newHarness(t, admin)
+	h.m.snap.Catalog.Modules["niri"].Options.Set("required", []any{"output", "scale"})
+	h.press("down", "2", "right")
+	for i := 0; i < 10; i++ {
+		if row, _ := h.m.selectedModule(); row.module.Name == "niri" {
+			break
+		}
+		h.press("down")
+	}
+	h.press("space")
+	if s := h.screen(t); !strings.Contains(s, "niri on user ada needs output= scale=") || h.m.confirm != nil {
+		t.Fatalf("no prompt for the required options:\n%s", s)
+	}
+	for _, k := range []string{"esc", "space"} {
+		h.press(k)
+	}
+	h.m.input.text = []rune(`output="DP 1" scale=2`)
+	h.press("enter")
+	if len(h.edits) != 1 {
+		t.Fatalf("edits: %+v", h.edits)
+	}
+	e := h.edits[0]
+	opts, _ := e.Value.(*jsonx.Object)
+	if e.Op != "add" || e.Module != "niri" || e.Target.Kind != "user" || opts == nil || opts.String("output") != "DP 1" {
+		t.Fatalf("edit: %+v %s", e, compact(e.Value))
+	}
+	if v, _ := opts.Get("scale"); fmt.Sprint(v) != "2" {
+		t.Fatalf("scale: %v", v)
+	}
+}
+
+func TestRequiredPrompt(t *testing.T) {
+	h := newHarness(t, admin)
+	if got := required(h.m.snap.Catalog.Modules["agent"]); len(got) != 1 || got[0] != "repo" {
+		t.Fatalf("required: %v", got)
+	}
+	words, err := splitWords(`userName="Ada Lovelace" userEmail=ada@example.com`)
+	if err != nil || len(words) != 2 || words[0] != "userName=Ada Lovelace" {
+		t.Fatalf("splitWords: %q %v", words, err)
+	}
+	if _, err := splitWords(`userName="Ada`); err == nil {
+		t.Fatal("unclosed quote accepted")
 	}
 }

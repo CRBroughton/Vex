@@ -358,6 +358,9 @@ func (m Model) moduleRows() []moduleRow {
 			if system != "" && !mod.Supports(system) {
 				continue
 			}
+			if kind == "nixos" && mod.Name == fleet.Lifeline {
+				continue // how the host gets its configuration, not a switch
+			}
 			r := moduleRow{target: t, module: mod}
 			if mods != nil {
 				if o, ok := mods.Get(mod.Name); ok {

@@ -78,6 +78,7 @@ type prompt struct {
 	text   []rune
 	target fleet.Target
 	module string
+	add    bool // turning the module on: text is its required options
 }
 
 type tickMsg time.Time
@@ -276,6 +277,13 @@ func (m Model) toggle(key string) (tea.Model, tea.Cmd) {
 			question: fmt.Sprintf("Turn %s off for %s?", row.module.Name, row.target),
 			edit:     fleet.Edit{Op: "remove", Target: row.target, Module: row.module.Name},
 		}
+	case !row.on && key != "d" && len(required(row.module)) > 0:
+		need := required(row.module)
+		m.input = &prompt{
+			label:  fmt.Sprintf("%s on %s needs ", row.module.Name, row.target),
+			text:   []rune(strings.Join(need, "= ") + "="),
+			target: row.target, module: row.module.Name, add: true,
+		}
 	case !row.on && key != "d":
 		m.confirm = &pending{
 			question: fmt.Sprintf("Turn %s on for %s?", row.module.Name, row.target),
@@ -315,6 +323,19 @@ func (m Model) inputKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		m.input = nil
 		text := strings.TrimSpace(string(p.text))
+		if p.add {
+			words, err := splitWords(text)
+			if err != nil {
+				m.flash, m.flashErr = err.Error(), true
+				return m, nil
+			}
+			opts, err := fleet.ParseAssignments(words)
+			if err != nil {
+				m.flash, m.flashErr = err.Error(), true
+				return m, nil
+			}
+			return m.send(fleet.Edit{Op: "add", Target: p.target, Module: p.module, Value: opts})
+		}
 		key, value, ok := strings.Cut(text, "=")
 		if !ok || strings.TrimSpace(key) == "" {
 			m.flash, m.flashErr = "write option=value, e.g. operation=boot", true
@@ -331,10 +352,10 @@ func (m Model) inputKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			p.text = p.text[:len(p.text)-1]
 		}
 	case tea.KeyRunes, tea.KeySpace:
-		p.text = append(p.text, k.Runes...)
-		if k.Type == tea.KeySpace {
+		if k.Type == tea.KeySpace && len(k.Runes) == 0 {
 			p.text = append(p.text, ' ')
 		}
+		p.text = append(p.text, k.Runes...)
 	}
 	return m, nil
 }
@@ -352,4 +373,52 @@ func (m Model) send(e fleet.Edit) (tea.Model, tea.Cmd) {
 		rev, err := edit(e)
 		return editDoneMsg{edit: e, rev: rev, err: err}
 	}
+}
+
+// required lists the options a module cannot be turned on without.
+func required(mod *catalog.Module) []string {
+	if mod.Options == nil {
+		return nil
+	}
+	var out []string
+	if r, ok := mod.Options.Get("required"); ok {
+		list, _ := r.([]any)
+		for _, k := range list {
+			if s, ok := k.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// splitWords splits key=value pairs on spaces, keeping quoted values whole.
+func splitWords(s string) ([]string, error) {
+	var words []string
+	var cur []rune
+	quote, in := rune(0), false
+	for _, r := range s {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote != 0:
+			cur = append(cur, r)
+		case r == '"' || r == '\'':
+			quote, in = r, true
+		case r == ' ' || r == '\t':
+			if in {
+				words = append(words, string(cur))
+				cur, in = nil, false
+			}
+		default:
+			cur, in = append(cur, r), true
+		}
+	}
+	if quote != 0 {
+		return nil, fmt.Errorf("unclosed %c", quote)
+	}
+	if in {
+		words = append(words, string(cur))
+	}
+	return words, nil
 }

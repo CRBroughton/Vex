@@ -81,6 +81,9 @@ type Edit struct {
 	Value  any      // for set; and options for add, as an object
 }
 
+// Lifeline is the module that deploys a host; edits may not remove it.
+const Lifeline = "agent"
+
 // Message is a one-line commit subject for the edit.
 func (e Edit) Message() string {
 	switch e.Op {
@@ -168,6 +171,9 @@ func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
 		}
 		mods.Set(e.Module, opts)
 	case "remove":
+		if e.Module == Lifeline && e.Target.Kind == "host" && mods.Has(e.Module) {
+			return fmt.Errorf("%s is how %s gets its configuration: without it the machine stops deploying and could never receive a change that turns it back on (to retire the machine, remove it by hand in %s)", Lifeline, where, "hosts/"+e.Target.Name+"/vex.json")
+		}
 		if !mods.Delete(e.Module) {
 			if guess := schema.Closest(e.Module, mods.Keys()); guess != "" {
 				return fmt.Errorf("%s is not on for %s (did you mean %q?)", e.Module, where, guess)

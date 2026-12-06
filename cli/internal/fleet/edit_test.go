@@ -207,3 +207,22 @@ func TestPublishRetriesWhenTheRemoteMoved(t *testing.T) {
 		t.Fatal("a refused edit pushed something")
 	}
 }
+
+func TestTheAgentStays(t *testing.T) {
+	f := loadTest(t, map[string]string{"hosts/desk/vex.json": goodHost, "users/ada/vex.json": goodUser})
+	host := Target{"host", "desk"}
+	if err := apply(t, f, Edit{Op: "add", Target: host, Module: "agent"}); err == nil || !strings.Contains(err.Error(), `missing required "repo"`) {
+		t.Fatalf("agent without repo: %v", err)
+	}
+	opts, _ := ParseAssignments([]string{"repo=https://example.com/fleet.git"})
+	if err := apply(t, f, Edit{Op: "add", Target: host, Module: "agent", Value: opts}); err != nil {
+		t.Fatal(err)
+	}
+	err := apply(t, f, Edit{Op: "remove", Target: host, Module: "agent"})
+	if err == nil || !strings.Contains(err.Error(), "agent is how desk gets its configuration") {
+		t.Fatalf("removing the agent: %v", err)
+	}
+	if !strings.Contains(read(t, f, "hosts/desk/vex.json"), `"agent"`) {
+		t.Fatal("the agent was removed")
+	}
+}
