@@ -1,0 +1,19 @@
+{
+  "host": "desktop",
+  "system": "x86_64-linux",
+  "stateVersion": "25.05",
+  "users": ["me"],
+  "modules": {
+    "desktop": {},
+    "tailscale": {
+      "authKeyFile": "/run/agenix/tailscale-key"
+    },
+    "agent": {
+      "repo": "https://github.com/YOU/fleet.git",
+      "cache": {
+        "url": "http://server:5000",
+        "publicKey": "REPLACE-WITH-OUTPUT-OF-just-cache-key"
+      }
+    }
+  }
+}

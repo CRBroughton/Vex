@@ -69,6 +69,11 @@
           inherit vex;
           shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
         };
+
+        # VM tests (Linux only; need KVM).
+        checks = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          fleet-cache = import ./tests/fleet-cache.nix { inherit pkgs self; };
+        };
       }
     )
     // {
@@ -122,6 +127,10 @@
         odin = {
           path = ./templates/odin;
           description = "A devenv-based Odin project (raylib bunnymark demo)";
+        };
+        fleet = {
+          path = ./templates/fleet;
+          description = "A Vex fleet: every machine in one repo, built and cached by a fleet server, deployed on push";
         };
       };
 

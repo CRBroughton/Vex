@@ -58,6 +58,14 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-data
 
+  # Proves the fleet template (nix flake init -t vex#fleet) evaluates for both machines
+  test-fleet-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-fleet-template
+
   # Isolation report: writes each module makes outside its vex.* namespace.
   # Report-only; shown in the job summary. Fails only if evaluation fails.
   check-isolation:

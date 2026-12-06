@@ -139,7 +139,7 @@ First run: open Seerr once, sign in with Jellyfin, and add Sonarr/Radarr with th
 
 ## Fleet Server (`vex.server`) — VexOS only
 
-The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)), reachable over Tailscale only, plus an optional builder that builds every host whenever the fleet repo changes. Machines running `vex.agent` with `cache.url` set then download their systems instead of building them.
+The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)), reachable over Tailscale only, plus an optional builder that builds every host whenever the fleet repo changes. Machines running `vex.agent` with `cache.url` set then download their systems instead of building them. For a whole fleet repo, start from `nix flake init -t github:CRBroughton/vex#fleet` (see the [main README](../README.md#a-fleet-every-machine-in-one-repo)).
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|

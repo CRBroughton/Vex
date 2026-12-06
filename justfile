@@ -71,6 +71,23 @@ test-data:
     cd playground && nix build '.#nixosConfigurations.data-demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
     cd playground && nix eval --raw '.#homeConfigurations.ada-mac.activationPackage.drvPath' --option allow-import-from-derivation false
 
+
+# VM test: fleet server cache -> agent substitution, signature check, firewall (needs KVM; also run by `check`)
+test-vm:
+    nix build .#checks.x86_64-linux.fleet-cache -L
+# Instantiate the fleet template against this checkout and build both machines (no IFD)
+test-fleet-template:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo=$PWD; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    cp -r templates/fleet/. "$tmp" && cd "$tmp" && chmod -R u+w .
+    touch secrets/cache-key.age secrets/tailscale-key.age   # stand-ins for real secrets
+    git init -q && git add -A
+    for host in server desktop; do
+      nix build ".#nixosConfigurations.$host.config.system.build.toplevel" --dry-run --option allow-import-from-derivation false \
+        --override-input vex "git+file://$repo" --no-write-lock-file
+    done
+
 # Report writes each module makes outside its vex.* namespace (report-only, see checker/)
 check-isolation:
     nix shell nixpkgs#jq --command checker/report.sh
@@ -121,6 +138,7 @@ ci:
     just test-os-server
     just test-data
     just test-cli
+    just test-fleet-template
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -135,6 +153,7 @@ ci-check:
     just test-os-server
     just test-data
     just test-cli
+    just test-fleet-template
     just test-home-darwin
 
 # Update flake inputs

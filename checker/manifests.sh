@@ -31,9 +31,9 @@ done
 
 check-jsonschema --schemafile schema/manifest.schema.json modules/*/manifest.json
 
-# Data files in the playground, as examples of the formats.
-check-jsonschema --schemafile schema/host.schema.json playground/hosts/*/vex.json
-check-jsonschema --schemafile schema/user.schema.json playground/users/*/vex.json
+# Data files in the playground and the fleet template.
+check-jsonschema --schemafile schema/host.schema.json playground/hosts/*/vex.json templates/fleet/hosts/*/vex.json
+check-jsonschema --schemafile schema/user.schema.json playground/users/*/vex.json templates/fleet/users/*/vex.json
 
 if [ "${#stale[@]}" -gt 0 ]; then
   echo "stale options in: ${stale[*]}" >&2

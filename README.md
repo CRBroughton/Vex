@@ -217,6 +217,23 @@ The formats are described by [`schema/host.schema.json`](schema/host.schema.json
 
 ---
 
+## A fleet: every machine in one repo
+
+To run several machines from one repo, start from the fleet template:
+
+```bash
+mkdir fleet && cd fleet
+nix flake init -t github:CRBroughton/vex#fleet
+```
+
+One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
+
+The template has a server and a desktop described in `vex.json`, plus agenix secrets and a `justfile` (`cache-key`, `tailscale-key`, `install`, `rollback`). Its README is the step-by-step setup. Module details: [Fleet Server](modules/README.md#fleet-server-vexserver--vexos-only) and [Fleet Agent](modules/README.md#fleet-agent-vexagent--vexos-only).
+
+`just test-vm` runs a NixOS VM test of the cache path: the server signs and serves, the agent's machine substitutes from it, and a client that doesn't trust the key is refused.
+
+---
+
 ## Modules
 
 Vex modules live one per directory under [`modules/`](modules/README.md), each with a `manifest.json`. Modules are opt-in unless marked as default.
@@ -396,9 +413,10 @@ Vex ships ready-made [devenv](https://devenv.sh)-based project templates, indepe
 nix flake init -t github:CRBroughton/vex#typescript   # pnpm workspace, catalog-pinned
 nix flake init -t github:CRBroughton/vex#go
 nix flake init -t github:CRBroughton/vex#odin          # raylib bunnymark demo
+nix flake init -t github:CRBroughton/vex#fleet         # a fleet repo (see "A fleet" above)
 ```
 
-All drop a `devenv.nix`, `devenv.yaml`, `devenv.lock` (locked, so builds are reproducible out of the box), and `justfile` into the current directory.
+The devenv templates (all but `fleet`) drop a `devenv.nix`, `devenv.yaml`, `devenv.lock` (locked, so builds are reproducible out of the box), and `justfile` into the current directory.
 
 ### Interactive setup (`vex new`)
 
