@@ -19,19 +19,90 @@
 let
   inherit (inputs.nixpkgs) lib;
   vexModules = import ../modules.nix { inherit lib; };
+  data = import ../data.nix {
+    inherit lib;
+    vexFlake = inputs.self;
+  };
+
+  hostDir = hostsDir + "/${hostname}";
+
+  # A host is data-driven when hosts/<name>/vex.json exists: then system,
+  # stateVersion, users and modules come from it, and the host directory
+  # holds hardware.nix plus an optional hand-written extra.nix instead of a
+  # default.nix.
+  hostData = data.readJSON (hostDir + "/vex.json");
+  where = "hosts/${hostname}/vex.json";
+  host =
+    if hostData == null then
+      null
+    else
+      assert lib.assertMsg (
+        hostData.host == hostname
+      ) "${where}: \"host\" is \"${hostData.host}\" but the directory is \"${hostname}\".";
+      data.checkHost where hostData;
+
+  system' = if host == null then system else host.system;
+  stateVersion' = if host == null then stateVersion else host.stateVersion;
+  users' = if host == null then users else host.users or [ ];
+
+  hostModules =
+    if host == null then
+      [ hostModule ]
+    else
+      [
+        (hostDir + "/hardware.nix")
+        { networking.hostName = host.host; }
+      ]
+      ++ lib.optional (builtins.pathExists (hostDir + "/extra.nix")) (hostDir + "/extra.nix")
+      ++ data.hostModules where (host.modules or { });
+
+  # The system account: users/<name>/common.nix when there is one; a data
+  # host falls back to a plain normal user.
+  accountModules =
+    if host == null then
+      userModules
+    else
+      map (
+        user:
+        let
+          common = usersDir + "/${user}/common.nix";
+        in
+        if builtins.pathExists common then common else { users.users.${user}.isNormalUser = true; }
+      ) users';
+
+  # A user's Home Manager config, in order of preference: a per-host
+  # override, users/<name>/default.nix, users/<name>/vex.json.
+  homeFor =
+    user:
+    let
+      hostHome = hostsDir + "/${hostname}/users/${user}/home.nix";
+      nixHome = usersDir + "/${user}/default.nix";
+      userData = data.readJSON (usersDir + "/${user}/vex.json");
+    in
+    if builtins.pathExists hostHome then
+      import hostHome
+    else if builtins.pathExists nixHome then
+      import nixHome
+    else if userData != null then
+      {
+        imports = data.userModules "users/${user}/vex.json" system' (userData.modules or { });
+        home.stateVersion = userData.stateVersion or stateVersion';
+      }
+    else
+      throw "users/${user}: no default.nix or vex.json";
 in
 inputs.nixpkgs.lib.nixosSystem {
-  inherit system;
+  system = system';
   modules =
     vexModules.nixos
-    ++ [ hostModule ]
-    ++ userModules
+    ++ hostModules
+    ++ accountModules
     ++ [
       inputs.home-manager.nixosModules.home-manager
       inputs.agenix.nixosModules.default
       inputs.disko.nixosModules.disko
       {
-        system.stateVersion = stateVersion;
+        system.stateVersion = stateVersion';
 
         home-manager = {
           useGlobalPkgs = true;
@@ -39,14 +110,8 @@ inputs.nixpkgs.lib.nixosSystem {
           extraSpecialArgs = {
             inherit inputs;
           };
-          sharedModules = vexModules.home system;
-          users = lib.genAttrs users (
-            user:
-            let
-              hostHome = hostsDir + "/${hostname}/users/${user}/home.nix";
-            in
-            if builtins.pathExists hostHome then import hostHome else import (usersDir + "/${user}")
-          );
+          sharedModules = vexModules.home system';
+          users = lib.genAttrs users' homeFor;
         };
       }
     ]

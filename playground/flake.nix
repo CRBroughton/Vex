@@ -40,6 +40,12 @@
           stateVersion = "25.05";
         };
 
+        # Data-driven: everything comes from hosts/data-demo/vex.json.
+        data-demo = vex.osLib.mkHost {
+          inherit self;
+          hostname = "data-demo";
+        };
+
         iso = vex.osLib.mkHost {
           inherit self;
           hostname = "iso";
@@ -62,6 +68,13 @@
           user = "demo-darwin";
           system = "aarch64-darwin";
           stateVersion = "25.05";
+        };
+
+        # Data-driven user (users/ada-mac/vex.json) on macOS.
+        "ada-mac" = vex.lib.mkUser {
+          inherit self;
+          user = "ada-mac";
+          system = "aarch64-darwin";
         };
       };
     };

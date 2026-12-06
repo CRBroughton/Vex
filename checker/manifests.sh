@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Keeps each modules/<name>/manifest.json `options` block in sync with the
 # module's Nix option declarations, and validates every manifest against
-# schema/manifest.schema.json.
+# schema/manifest.schema.json, and the playground's vex.json files against
+# schema/host.schema.json and schema/user.schema.json.
 #
 #   checker/manifests.sh          # check: fail if any manifest is stale or invalid
 #   checker/manifests.sh --write  # regenerate the options blocks
@@ -29,6 +30,10 @@ for manifest in modules/*/manifest.json; do
 done
 
 check-jsonschema --schemafile schema/manifest.schema.json modules/*/manifest.json
+
+# Data files in the playground, as examples of the formats.
+check-jsonschema --schemafile schema/host.schema.json playground/hosts/*/vex.json
+check-jsonschema --schemafile schema/user.schema.json playground/users/*/vex.json
 
 if [ "${#stale[@]}" -gt 0 ]; then
   echo "stale options in: ${stale[*]}" >&2

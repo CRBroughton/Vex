@@ -162,6 +162,61 @@ nixos-rebuild switch --flake .#my-machine
 
 ---
 
+## Hosts and users as data (`vex.json`)
+
+Instead of writing Nix, a host or user can be described in a `vex.json` file. `mkHost` and `mkUser` pick it up automatically; hand-written Nix hosts keep working unchanged.
+
+```
+hosts/desktop/
+├── vex.json      # what the host runs
+├── hardware.nix  # from nixos-generate-config
+└── extra.nix     # optional hand-written Nix (e.g. the bootloader); never touched by tools
+users/craig/
+└── vex.json      # the user's Home Manager modules, on every host they're on
+```
+
+```json
+// hosts/desktop/vex.json
+{
+  "host": "desktop",
+  "system": "x86_64-linux",
+  "stateVersion": "25.05",
+  "users": ["craig"],
+  "modules": {
+    "desktop": {},
+    "tailscale": {},
+    "agent": { "repo": "https://github.com/yourname/fleet.git" }
+  }
+}
+```
+
+```json
+// users/craig/vex.json
+{
+  "modules": {
+    "git": { "userName": "Craig", "userEmail": "craig@example.com", "signing": { "enable": true } },
+    "neovim": {}
+  }
+}
+```
+
+```nix
+# flake.nix: system, stateVersion and users now come from vex.json
+nixosConfigurations.desktop = vex.osLib.mkHost { inherit self; hostname = "desktop"; };
+homeConfigurations.craig = vex.lib.mkUser { inherit self; user = "craig"; system = "aarch64-darwin"; };
+```
+
+- **`modules`** maps a module name (a directory under [`modules/`](modules/README.md)) to its options. Listing a module turns it on; options left out take the module's defaults. The options each module accepts are in its `manifest.json`.
+- NixOS modules go in the host file, Home Manager modules in the user file. A module with both halves (e.g. `desktop`) listed in a host file is turned on for every user on that host; per-user options for it go in the user file.
+- Optional modules (`ai`, `server`, `agent`, `media`) are imported when listed; no `externalModules` needed.
+- A user without `users/<name>/common.nix` gets a plain normal account. For standalone `mkUser`, the user file may also set `username`, `homeDirectory` and `stateVersion`.
+- `users/<name>/default.nix` still wins over `users/<name>/vex.json` when both exist.
+- Bundles and apps are not supported yet.
+
+The formats are described by [`schema/host.schema.json`](schema/host.schema.json) and [`schema/user.schema.json`](schema/user.schema.json). See `playground/hosts/data-demo/` and `playground/users/ada/` for working examples.
+
+---
+
 ## Modules
 
 Vex modules live one per directory under [`modules/`](modules/README.md), each with a `manifest.json`. Modules are opt-in unless marked as default.

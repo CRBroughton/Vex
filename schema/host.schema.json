@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CRBroughton/Vex/schema/host.schema.json",
+  "title": "Vex host",
+  "description": "hosts/<name>/vex.json: a data-driven host. Module options are checked against each module's manifest by Nix (and later by vex check).",
+  "type": "object",
+  "required": ["host", "system", "stateVersion"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "host": { "description": "Host name; must equal the directory name.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "system": { "type": "string", "examples": ["x86_64-linux", "aarch64-linux"] },
+    "stateVersion": { "description": "NixOS state version this host was installed with. Never change it after install.", "type": "string", "pattern": "^[0-9]{2}\\.[0-9]{2}$" },
+    "users": { "description": "Users on this host; each has users/<name>/vex.json or default.nix.", "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "modules": { "description": "Module name to its options. Listing a module turns it on.", "type": "object", "additionalProperties": { "type": "object" } },
+    "bundles": { "description": "Not supported yet.", "type": "array", "maxItems": 0 },
+    "apps": { "description": "Not supported yet.", "type": "array", "maxItems": 0 }
+  }
+}

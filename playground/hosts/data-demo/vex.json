@@ -1,0 +1,14 @@
+{
+  "host": "data-demo",
+  "system": "x86_64-linux",
+  "stateVersion": "25.05",
+  "users": ["ada"],
+  "modules": {
+    "desktop": {},
+    "tailscale": {},
+    "agent": {
+      "repo": "https://github.com/acmecorp/acme-fleet.git",
+      "operation": "boot"
+    }
+  }
+}

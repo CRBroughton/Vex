@@ -22,6 +22,30 @@ let
   # an upstream bug there (e.g. noctalia's module double-declaring
   # `checkConfig`) could break a Mac config that will never use either.
   vexModules = import ../modules.nix { inherit lib; };
+  data = import ../data.nix {
+    inherit lib;
+    vexFlake = inputs.self;
+  };
+
+  # users/<name>/default.nix (Nix) wins; otherwise users/<name>/vex.json
+  # (data). Standalone Home Manager also needs a username and home
+  # directory, which default from the user name and the platform.
+  userData = data.readJSON (usersDir + "/${user}/vex.json");
+  isDarwin = lib.hasSuffix "darwin" system;
+  username = if userData == null then user else userData.username or user;
+  userModule =
+    if builtins.pathExists (usersDir + "/${user}/default.nix") || userData == null then
+      usersDir + "/${user}"
+    else
+      {
+        imports = data.userModules "users/${user}/vex.json" system (userData.modules or { });
+        home = {
+          inherit username;
+          homeDirectory =
+            userData.homeDirectory or (if isDarwin then "/Users/${username}" else "/home/${username}");
+          stateVersion = lib.mkIf (userData ? stateVersion) userData.stateVersion;
+        };
+      };
 in
 inputs.home-manager.lib.homeManagerConfiguration {
   pkgs = import inputs.nixpkgs {
@@ -31,9 +55,9 @@ inputs.home-manager.lib.homeManagerConfiguration {
   };
   modules =
     vexModules.home system
-    ++ [ (usersDir + "/${user}") ]
+    ++ [ userModule ]
     ++ (optionalImportTree (usersDir + "/${user}/modules"))
-    ++ [ { home.stateVersion = stateVersion; } ]
+    ++ [ { home.stateVersion = lib.mkDefault stateVersion; } ]
     ++ externalModules;
   extraSpecialArgs = {
     inherit inputs;

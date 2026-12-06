@@ -60,6 +60,11 @@ test-os:
 test-os-server:
     cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
+# Evaluate the data-driven playground host and the data-driven macOS user (no IFD)
+test-data:
+    cd playground && nix build '.#nixosConfigurations.data-demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
+    cd playground && nix eval --raw '.#homeConfigurations.ada-mac.activationPackage.drvPath' --option allow-import-from-derivation false
+
 # Report writes each module makes outside its vex.* namespace (report-only, see checker/)
 check-isolation:
     nix shell nixpkgs#jq --command checker/report.sh
@@ -106,6 +111,7 @@ ci:
     just test-home
     just test-os
     just test-os-server
+    just test-data
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -118,6 +124,7 @@ ci-check:
     just test-home
     just test-os
     just test-os-server
+    just test-data
     just test-home-darwin
 
 # Update flake inputs

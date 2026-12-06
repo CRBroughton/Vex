@@ -1,0 +1,12 @@
+{
+  "username": "ada",
+  "stateVersion": "25.05",
+  "modules": {
+    "git": {
+      "userName": "Ada Example",
+      "userEmail": "ada@example.com"
+    },
+    "neovim": {},
+    "vscode": {}
+  }
+}
