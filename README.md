@@ -301,6 +301,23 @@ vex.autoUpgrade = {
 };
 ```
 
+### Tailscale (`vex.tailscale`) — VexOS only
+
+Puts the machine on your [Tailscale](https://tailscale.com) tailnet, the private network the fleet server (`vex.server`) and agents (`vex.agent`) talk over.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.tailscale.enable` | bool | `false` | Enable Tailscale. |
+| `vex.tailscale.authKeyFile` | string | `null` | Absolute path to an auth key (e.g. an agenix secret) to join the tailnet on first boot. Leave null to run `sudo tailscale up` by hand. |
+| `vex.tailscale.extraUpFlags` | list | `[]` | Extra flags for `tailscale up`, e.g. `--advertise-tags=tag:fleet`. |
+
+```nix
+vex.tailscale = {
+  enable = true;
+  authKeyFile = config.age.secrets.tailscale-auth-key.path; # keep it out of the Nix store
+};
+```
+
 ### Optional Modules — opt-in
 
 Heavier modules — the `vex.ai` assistant and the `vex.media` media server — live in [`modules/system/optional/`](modules/system/optional/) (home halves in [`modules/home/optional/`](modules/home/optional/)) and are not auto-imported. See [that folder's README](modules/system/optional/README.md) for each module's options and how to opt in.

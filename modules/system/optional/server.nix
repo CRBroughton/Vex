@@ -39,7 +39,8 @@ in
 
       allowedInterfaces = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [ "tailscale0" ];
+        default = [ config.services.tailscale.interfaceName ];
+        defaultText = lib.literalExpression "[ config.services.tailscale.interfaceName ]";
         description = ''
           Network interfaces the cache port is opened on. Defaults to the
           tailnet only, so the cache is never reachable from the LAN or the
@@ -60,6 +61,14 @@ in
         message = "vex.server.cache.signKeyFile must be an absolute path on the server.";
       }
     ];
+
+    warnings =
+      lib.optional
+        (
+          !(config.vex.tailscale.enable or false)
+          && builtins.elem config.services.tailscale.interfaceName cfg.cache.allowedInterfaces
+        )
+        "vex.server opens the cache on the Tailscale interface only, but vex.tailscale is off, so no machine can reach it. Enable vex.tailscale or set vex.server.cache.allowedInterfaces.";
 
     services.harmonia.cache = {
       enable = true;

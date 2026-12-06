@@ -6,15 +6,19 @@
 
   networking.hostName = "server";
 
-  vex.server = {
-    enable = true;
-    # Placeholder path; on a real server, point this at an agenix secret.
-    cache.signKeyFile = "/var/lib/vex/cache-key";
-  };
+  vex = {
+    server = {
+      enable = true;
+      # Placeholder path; on a real server, point this at an agenix secret.
+      cache.signKeyFile = "/var/lib/vex/cache-key";
+    };
 
-  # The server deploys itself from the fleet repo like every other machine.
-  vex.agent = {
-    enable = true;
-    repo = "https://github.com/acmecorp/acme-fleet.git";
+    tailscale.enable = true;
+
+    # The server deploys itself from the fleet repo like every other machine.
+    agent = {
+      enable = true;
+      repo = "https://github.com/acmecorp/acme-fleet.git";
+    };
   };
 }
