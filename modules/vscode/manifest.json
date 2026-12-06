@@ -1,0 +1,6 @@
+{
+  "name": "vscode",
+  "description": "VS Code with declarative extensions and settings",
+  "platforms": ["linux", "darwin"],
+  "optional": false
+}

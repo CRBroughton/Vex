@@ -1,0 +1,6 @@
+{
+  "name": "core",
+  "description": "Base system: Nix settings, unfree policy, NetworkManager, firmware, fish",
+  "platforms": ["linux"],
+  "optional": false
+}

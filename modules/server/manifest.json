@@ -1,0 +1,6 @@
+{
+  "name": "server",
+  "description": "Fleet server: signed binary cache and builder for the fleet",
+  "platforms": ["linux"],
+  "optional": true
+}

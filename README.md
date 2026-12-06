@@ -164,7 +164,7 @@ nixos-rebuild switch --flake .#my-machine
 
 ## Modules
 
-Vex uses a layered module system. Modules are opt-in unless marked as default.
+Vex modules live one per directory under [`modules/`](modules/README.md), each with a `manifest.json`. Modules are opt-in unless marked as default.
 
 ### Shell (`vex.shell`)
 
@@ -291,7 +291,7 @@ vex.desktop.enable = true;
 
 Scheduled, unattended `nixos-rebuild` upgrades from your own config repo.
 
-> **Deprecated:** use `vex.agent` (see [optional modules](modules/system/optional/README.md#fleet-agent-vexagent--vexos-only)), which deploys on every push and can download from the fleet server's cache. The two cannot be enabled together.
+> **Deprecated:** use `vex.agent` (see [optional modules](modules/README.md#fleet-agent-vexagent--vexos-only)), which deploys on every push and can download from the fleet server's cache. The two cannot be enabled together.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -329,7 +329,7 @@ vex.tailscale = {
 
 ### Optional Modules — opt-in
 
-Heavier modules — the `vex.ai` assistant and the `vex.media` media server — live in [`modules/system/optional/`](modules/system/optional/) (home halves in [`modules/home/optional/`](modules/home/optional/)) and are not auto-imported. See [that folder's README](modules/system/optional/README.md) for each module's options and how to opt in.
+Heavier modules — the `vex.ai` assistant, the `vex.media` media server, and the fleet `vex.server` and `vex.agent` — are marked optional in their manifests and are not auto-imported. See [`modules/README.md`](modules/README.md) for how modules are laid out, each optional module's options, and how to opt in.
 
 ---
 

@@ -1,0 +1,6 @@
+{
+  "name": "git",
+  "description": "Git identity, ignores and SSH commit signing",
+  "platforms": ["linux", "darwin"],
+  "optional": false
+}

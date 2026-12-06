@@ -1,0 +1,6 @@
+{
+  "name": "media",
+  "description": "Media server via Nixarr: Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, Seerr, Transmission",
+  "platforms": ["linux"],
+  "optional": true
+}

@@ -75,20 +75,20 @@
       nixosModules = {
         # Ollama on the system, plus Pi for every home-manager user on the host.
         ai = {
-          imports = [ ./modules/system/optional/ai.nix ];
-          home-manager.sharedModules = [ ./modules/home/optional/ai ];
+          imports = [ ./modules/ai/nixos.nix ];
+          home-manager.sharedModules = [ ./modules/ai/home ];
         };
 
         media = {
           imports = [
             inputs.nixarr.nixosModules.default
-            ./modules/system/optional/media.nix
+            ./modules/media/nixos.nix
           ];
         };
 
         # Fleet server: signed binary cache for the fleet's machines.
         server = {
-          imports = [ ./modules/system/optional/server.nix ];
+          imports = [ ./modules/server/nixos.nix ];
         };
 
         # Fleet agent: pull-based deploys from the fleet repo (comin), trusting
@@ -96,14 +96,14 @@
         agent = {
           imports = [
             inputs.comin.nixosModules.comin
-            ./modules/system/optional/agent.nix
+            ./modules/agent/nixos.nix
           ];
         };
       };
 
       # Opt-in home-manager modules for standalone Vex (mkUser).
       homeModules = {
-        ai = ./modules/home/optional/ai;
+        ai = ./modules/ai/home;
       };
 
       templates = {

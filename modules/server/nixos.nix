@@ -1,0 +1,199 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.vex.server;
+  builderCfg = cfg.builder;
+
+  buildFleet = pkgs.writeShellApplication {
+    name = "vex-build-fleet";
+    runtimeInputs = [
+      config.nix.package
+      pkgs.git
+      pkgs.openssh
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.findutils
+    ];
+    text = builtins.readFile ./build-fleet.sh;
+  };
+in
+{
+  options.vex.server = {
+    enable = lib.mkEnableOption "the Vex fleet server (binary cache and builder for the fleet's machines)";
+
+    cache = {
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 5000;
+        description = "Port the binary cache (harmonia) listens on.";
+      };
+
+      listenAddress = lib.mkOption {
+        type = lib.types.str;
+        default = "[::]";
+        example = "100.64.0.1";
+        description = ''
+          Address the binary cache binds to. Reachability is limited by the
+          firewall instead (see `allowedInterfaces`), so the default binds to
+          every address.
+        '';
+      };
+
+      signKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/agenix/vex-cache-key";
+        description = ''
+          Absolute path to the cache's secret signing key on the server, e.g.
+          an agenix secret path. A string, not a Nix path, so the key is never
+          copied into the world-readable Nix store. Generate one with
+          `nix key generate-secret --key-name <name>-1`.
+        '';
+      };
+
+      allowedInterfaces = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ config.services.tailscale.interfaceName ];
+        defaultText = lib.literalExpression "[ config.services.tailscale.interfaceName ]";
+        description = ''
+          Network interfaces the cache port is opened on. Defaults to the
+          tailnet only, so the cache is never reachable from the LAN or the
+          internet.
+        '';
+      };
+    };
+
+    builder = {
+      enable = lib.mkEnableOption "building every fleet host whenever the fleet repo's branch moves, so machines download instead of building";
+
+      repo = lib.mkOption {
+        type = lib.types.str;
+        example = "https://github.com/yourname/fleet.git";
+        description = "Git URL of the fleet repo. Usually the same as the agents' `vex.agent.repo`.";
+      };
+
+      branch = lib.mkOption {
+        type = lib.types.str;
+        default = "main";
+        description = "Branch to build.";
+      };
+
+      interval = lib.mkOption {
+        type = lib.types.str;
+        default = "1min";
+        description = "How long to wait after one check finishes before the next (systemd time span).";
+      };
+
+      hosts = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [
+          "desktop"
+          "laptop"
+        ];
+        description = "Hosts to build. Empty builds every `nixosConfigurations` entry whose system is in `systems`.";
+      };
+
+      systems = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ pkgs.stdenv.hostPlatform.system ];
+        defaultText = lib.literalExpression "[ pkgs.stdenv.hostPlatform.system ]";
+        description = "Systems this server builds for. Hosts of other systems are skipped.";
+      };
+
+      keep = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 10;
+        description = "Builds kept per host (as GC roots), so a rollback target is always in the cache.";
+      };
+
+      sshDeployKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/agenix/fleet-deploy-key";
+        description = "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store.";
+      };
+    };
+  };
+
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        assertions = [
+          {
+            assertion = cfg.cache.signKeyFile != null;
+            message = "vex.server.enable is set but vex.server.cache.signKeyFile is null; machines only trust a signed cache.";
+          }
+          {
+            assertion = cfg.cache.signKeyFile == null || lib.hasPrefix "/" cfg.cache.signKeyFile;
+            message = "vex.server.cache.signKeyFile must be an absolute path on the server.";
+          }
+        ];
+
+        warnings =
+          lib.optional
+            (
+              !(config.vex.tailscale.enable or false)
+              && builtins.elem config.services.tailscale.interfaceName cfg.cache.allowedInterfaces
+            )
+            "vex.server opens the cache on the Tailscale interface only, but vex.tailscale is off, so no machine can reach it. Enable vex.tailscale or set vex.server.cache.allowedInterfaces.";
+
+        services.harmonia.cache = {
+          enable = true;
+          signKeyPaths = lib.optional (cfg.cache.signKeyFile != null) cfg.cache.signKeyFile;
+          settings.bind = "${cfg.cache.listenAddress}:${toString cfg.cache.port}";
+        };
+
+        # contrib: firewall.ports. Written directly until vex.core.firewall exists.
+        networking.firewall.interfaces = lib.genAttrs cfg.cache.allowedInterfaces (_: {
+          allowedTCPPorts = [ cfg.cache.port ];
+        });
+      }
+
+      (lib.mkIf builderCfg.enable {
+        assertions = [
+          {
+            assertion = builderCfg.sshDeployKeyFile == null || lib.hasPrefix "/" builderCfg.sshDeployKeyFile;
+            message = "vex.server.builder.sshDeployKeyFile must be an absolute path on the server.";
+          }
+        ];
+
+        environment.systemPackages = [ buildFleet ];
+
+        systemd.services.vex-build-fleet = {
+          description = "Build every fleet host at the fleet repo's latest commit";
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          environment = {
+            VEX_REPO = builderCfg.repo;
+            VEX_BRANCH = builderCfg.branch;
+            VEX_STATE_DIR = "/var/lib/vex-builder";
+            VEX_KEEP = toString builderCfg.keep;
+            VEX_SYSTEMS = lib.concatStringsSep " " builderCfg.systems;
+            VEX_HOSTS = lib.concatStringsSep " " builderCfg.hosts;
+            VEX_SSH_KEY = lib.optionalString (builderCfg.sshDeployKeyFile != null) builderCfg.sshDeployKeyFile;
+            HOME = "/var/lib/vex-builder";
+          };
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe buildFleet;
+            StateDirectory = "vex-builder";
+          };
+        };
+
+        systemd.timers.vex-build-fleet = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "1min";
+            OnUnitInactiveSec = builderCfg.interval;
+          };
+        };
+      })
+    ]
+  );
+}

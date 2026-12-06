@@ -1,0 +1,6 @@
+{
+  "name": "cli",
+  "description": "The vex CLI (project scaffolding via vex new)",
+  "platforms": ["linux", "darwin"],
+  "optional": false
+}

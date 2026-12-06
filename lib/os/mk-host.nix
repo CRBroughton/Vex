@@ -1,6 +1,5 @@
 {
   inputs,
-  optionalImportTree,
   ...
 }:
 
@@ -19,13 +18,12 @@
 
 let
   inherit (inputs.nixpkgs) lib;
+  vexModules = import ../modules.nix { inherit lib; };
 in
 inputs.nixpkgs.lib.nixosSystem {
   inherit system;
   modules =
-    (optionalImportTree ../../modules/system/core)
-    ++ (optionalImportTree ../../modules/system/services)
-    ++ (optionalImportTree ../../modules/system/desktop)
+    vexModules.nixos
     ++ [ hostModule ]
     ++ userModules
     ++ [
@@ -41,8 +39,7 @@ inputs.nixpkgs.lib.nixosSystem {
           extraSpecialArgs = {
             inherit inputs;
           };
-          sharedModules =
-            (optionalImportTree ../../modules/home/core) ++ (optionalImportTree ../../modules/home/desktop);
+          sharedModules = vexModules.home system;
           users = lib.genAttrs users (
             user:
             let

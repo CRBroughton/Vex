@@ -1,0 +1,6 @@
+{
+  "name": "auto-upgrade",
+  "description": "Scheduled nixos-rebuild upgrades (deprecated in favour of agent)",
+  "platforms": ["linux"],
+  "optional": false
+}

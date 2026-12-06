@@ -1,0 +1,6 @@
+{
+  "name": "agent",
+  "description": "Fleet agent: pull-based deploys from the fleet repo via comin",
+  "platforms": ["linux"],
+  "optional": true
+}

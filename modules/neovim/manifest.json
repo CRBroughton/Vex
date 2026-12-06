@@ -1,0 +1,6 @@
+{
+  "name": "neovim",
+  "description": "Neovim configured via nvf",
+  "platforms": ["linux", "darwin"],
+  "optional": false
+}

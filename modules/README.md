@@ -1,0 +1,171 @@
+# Modules
+
+Each directory here is one Vex module:
+
+```
+modules/<name>/
+├── manifest.json   # name, description, platforms, optional
+├── nixos.nix       # NixOS half (or nixos/default.nix), if any
+└── home.nix        # Home Manager half (or home/default.nix), if any
+```
+
+`lib/modules.nix` reads the manifests. Modules not marked `"optional": true` are imported automatically: their NixOS halves by `mkHost`, their Home Manager halves by `mkHost` (for every user) and `mkUser`. `platforms` lists systems (`"x86_64-linux"`) or kernels (`"linux"`, `"darwin"`); `mkUser` only imports the Home Manager halves of modules that support its system, so Linux-only modules such as `desktop` never load on macOS.
+
+## Optional modules
+
+Optional modules are **not** auto-imported. Hosts and users that don't opt in never fetch or evaluate the module or its upstream inputs.
+
+- **VexOS:** add `vex.nixosModules.<name>` to the host's `externalModules`. If the module has a home side, that's added for every user on the host automatically.
+- **Vex (home-manager only):** add `vex.homeModules.<name>` to `mkUser`'s `externalModules`, where one exists.
+
+```nix
+# flake.nix
+server = vex.osLib.mkHost {
+  inherit self;
+  hostname = "server";
+  users = [ "craig" ];
+  externalModules = [ vex.nixosModules.ai vex.nixosModules.media ];
+};
+
+craig = vex.lib.mkUser {
+  inherit self;
+  user = "craig";
+  externalModules = [ vex.homeModules.ai ];
+};
+```
+
+| Module | NixOS | Home |
+|--------|-------|------|
+| AI Assistant (`vex.ai`) | `vex.nixosModules.ai` | `vex.homeModules.ai` |
+| Media Server (`vex.media`) | `vex.nixosModules.media` | — |
+| Fleet Server (`vex.server`) | `vex.nixosModules.server` | — |
+| Fleet Agent (`vex.agent`) | `vex.nixosModules.agent` | — |
+
+## AI Assistant (`vex.ai`)
+
+A local AI coding assistant: [Pi](https://pi.dev) configured against a locally-running [Ollama](https://ollama.com) model. The system side (`modules/ai/nixos.nix`) runs the Ollama service; the home side (`modules/ai/home/`) installs and configures Pi plus Vex skills.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.ai.enable` | bool | `false` | Enable (system: Ollama service; home: Pi + skills). |
+| `vex.ai.model` | string | `"qwen2.5-coder:7b"` | Ollama model to load/use. Keep the system and home values in sync. |
+| `vex.ai.port` | port | `11434` | Port the local Ollama service listens on. |
+
+On VexOS, enable both halves: Ollama on the host, Pi on the user:
+
+```nix
+# hosts/my-machine/default.nix
+vex.ai.enable = true;
+
+# users/craig/default.nix
+vex.ai.enable = true;
+```
+
+With standalone Vex, `vex.homeModules.ai` only installs Pi; Ollama has to be running on the machine some other way.
+
+## Media Server (`vex.media`) — VexOS only
+
+Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, Seerr and Transmission via [Nixarr](https://nixarr.com).
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.media.enable` | bool | `false` | Enable the media stack. |
+| `vex.media.mediaDir` | path | `"/data/media"` | Media library and downloads root. |
+| `vex.media.stateDir` | path | `"/data/.state/nixarr"` | Service state (databases, API keys). |
+| `vex.media.requests.enable` | bool | `true` | Run Seerr (port 5055) for requesting shows/films. |
+| `vex.media.downloader.enable` | bool | `true` | Run Transmission as the download client. |
+| `vex.media.openFirewall` | bool | `false` | Open service ports. Leave off when using Tailscale. |
+| `vex.media.vpn.enable` | bool | `false` | Confine selected services to a WireGuard VPN namespace. |
+| `vex.media.vpn.wgConf` | string | `null` | Absolute path to the WireGuard config on the machine (e.g. an agenix secret). Required with `vpn.enable`. |
+| `vex.media.vpn.services` | list | `["transmission"]` | Services to route through the VPN (any of jellyfin, sonarr, radarr, prowlarr, bazarr, seerr, transmission). |
+| `vex.media.vpn.accessibleFrom` | list | `[]` | Extra IP ranges allowed to reach VPN-confined services. |
+
+```nix
+# hosts/server/default.nix
+vex.media = {
+  enable = true;
+  vpn = {
+    enable = true;
+    wgConf = config.age.secrets.wg.path; # keep it out of the Nix store
+    services = [ "transmission" "prowlarr" ];
+  };
+};
+```
+
+First run: open Seerr once, sign in with Jellyfin, and add Sonarr/Radarr with their API keys. Anything beyond these options can be set directly under `nixarr.*`.
+
+## Fleet Server (`vex.server`) — VexOS only
+
+The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-community/harmonia)), reachable over Tailscale only, plus an optional builder that builds every host whenever the fleet repo changes. Machines running `vex.agent` with `cache.url` set then download their systems instead of building them.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.server.enable` | bool | `false` | Enable the fleet server. |
+| `vex.server.cache.port` | port | `5000` | Port the cache listens on. |
+| `vex.server.cache.listenAddress` | string | `"[::]"` | Address the cache binds to. The firewall limits who can reach it. |
+| `vex.server.cache.signKeyFile` | string | `null` | Absolute path to the cache's secret signing key on the server (e.g. an agenix secret). Required. |
+| `vex.server.cache.allowedInterfaces` | list | Tailscale interface | Interfaces the cache port is opened on. |
+| `vex.server.builder.enable` | bool | `false` | Build every host when the fleet repo's branch moves. |
+| `vex.server.builder.repo` | string | — | Git URL of the fleet repo. Required with the builder. |
+| `vex.server.builder.branch` | string | `"main"` | Branch to build. |
+| `vex.server.builder.interval` | string | `"1min"` | Pause between checks (systemd time span). |
+| `vex.server.builder.hosts` | list | `[]` | Hosts to build; empty means every host whose system is in `systems`. |
+| `vex.server.builder.systems` | list | the server's system | Systems to build for; other hosts are skipped. |
+| `vex.server.builder.keep` | int | `10` | Builds kept per host, so rollback targets stay in the cache. |
+| `vex.server.builder.sshDeployKeyFile` | string | `null` | SSH deploy key for a private fleet repo. |
+
+Generate a signing key once, keep the secret half in agenix, and give the public half to every machine that should trust the cache:
+
+```bash
+nix key generate-secret --key-name vex-cache-1 > vex-cache-key
+nix key convert-secret-to-public < vex-cache-key   # vex-cache-1:… (public)
+```
+
+```nix
+# hosts/server/default.nix
+vex.server = {
+  enable = true;
+  cache.signKeyFile = config.age.secrets.vex-cache-key.path; # keep it out of the Nix store
+  builder = {
+    enable = true;
+    repo = "https://github.com/yourname/fleet.git";
+  };
+};
+```
+
+Check the cache from another machine on the tailnet: `curl http://server:5000/nix-cache-info`. Follow the builder with `journalctl -u vex-build-fleet -f`; run it now with `sudo systemctl start vex-build-fleet`. Builds are kept as GC roots under `/var/lib/vex-builder/gcroots/<host>/`.
+
+The builder and the agents both poll, so an agent can see a new commit before the server has built it, and then builds that commit itself. Give agents a longer `vex.agent.pollInterval` than the builder's `interval` plus a typical build time to make that rare.
+
+## Fleet Agent (`vex.agent`) — VexOS only
+
+Pull-based deploys: the machine watches the fleet repo and switches to `nixosConfigurations.<networking.hostName>` whenever the followed branch changes, via [comin](https://github.com/nlewo/comin). With `cache.url` set it downloads prebuilt paths from the fleet server instead of building them. Replaces `vex.autoUpgrade`; enabling both is an error.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.agent.enable` | bool | `false` | Enable the agent. |
+| `vex.agent.repo` | string | — | Git URL of the fleet repo. Required. |
+| `vex.agent.branch` | string | `"main"` | Branch to follow. Give a host that needs approval its own branch and merge into it to deploy. |
+| `vex.agent.operation` | `"switch"` \| `"boot"` | `"switch"` | `boot` applies the new system on the next reboot. |
+| `vex.agent.pollInterval` | int | `60` | Seconds between checks. |
+| `vex.agent.auth.sshDeployKeyFile` | string | `null` | SSH deploy key for a private repo (e.g. an agenix secret path). |
+| `vex.agent.auth.accessTokenFile` | string | `null` | Access token file for a private repo. Set at most one of the two. |
+| `vex.agent.allowedSignersFile` | string | `null` | OpenSSH allowed-signers file; only commits signed by a listed key are deployed. |
+| `vex.agent.cache.url` | string | `null` | The fleet server's cache, e.g. `http://server:5000`. |
+| `vex.agent.cache.publicKey` | string | `null` | The cache's public key. Required with `cache.url`. |
+
+```nix
+# hosts/parents/default.nix
+vex.agent = {
+  enable = true;
+  repo = "https://github.com/yourname/fleet.git";
+  branch = "parents";   # deploy by merging main into parents
+  operation = "boot";   # never switch under someone mid-use
+  cache = {
+    url = "http://server:5000";
+    publicKey = "vex-cache-1:…";
+  };
+};
+```
+
+comin also follows a `testing-<hostname>` branch, which it applies with `test` (until reboot). Anyone who can push to the fleet repo can use it, so set `allowedSignersFile` on hosts where deploys need approval.

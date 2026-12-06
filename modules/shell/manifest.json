@@ -1,0 +1,6 @@
+{
+  "name": "shell",
+  "description": "Fish, Starship, Zoxide, Zellij and CLI tools as a portable wrapped shell",
+  "platforms": ["linux", "darwin"],
+  "optional": false
+}

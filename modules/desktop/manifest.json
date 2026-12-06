@@ -1,0 +1,6 @@
+{
+  "name": "desktop",
+  "description": "niri compositor and noctalia shell",
+  "platforms": ["linux"],
+  "optional": false
+}

@@ -1,0 +1,6 @@
+{
+  "name": "tailscale",
+  "description": "Tailscale, the fleet's private network",
+  "platforms": ["linux"],
+  "optional": false
+}

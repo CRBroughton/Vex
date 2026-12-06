@@ -1,0 +1,6 @@
+{
+  "name": "ai",
+  "description": "Local AI assistant: Ollama on the system, Pi for each user",
+  "platforms": ["linux", "darwin"],
+  "optional": true
+}

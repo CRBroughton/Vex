@@ -36,11 +36,19 @@ let
     externalModules = [ vex.homeModules.ai ];
   };
 
-  nixFiles =
-    dir:
-    map (f: lib.removePrefix "${toString root}/" (toString f)) (
-      builtins.filter (lib.hasSuffix ".nix") (lib.filesystem.listFilesRecursive (root + "/${dir}"))
-    );
+  # modules/<name>/home.nix and modules/<name>/home/** are Home Manager code;
+  # every other .nix file under modules/ is NixOS code.
+  allFiles = map (f: lib.removePrefix "${toString root}/" (toString f)) (
+    builtins.filter (lib.hasSuffix ".nix") (lib.filesystem.listFilesRecursive (root + "/modules"))
+  );
+  isHome =
+    f:
+    builtins.elem (builtins.elemAt (lib.splitString "/" f) 2) [
+      "home.nix"
+      "home"
+    ];
+  homeFiles = builtins.filter isHome allFiles;
+  systemFiles = builtins.filter (f: !isHome f) allFiles;
 
   # Lowest override priority (mkForce = 50, mkDefault = 1000, ...) found inside
   # a value, e.g. a mkDefault nested in a submodule's settings. Depth-limited;
@@ -144,5 +152,4 @@ let
     inherit (vex) inputs;
   };
 in
-map (scan "system" host systemArgs) (nixFiles "modules/system")
-++ map (scan "home" user homeArgs) (nixFiles "modules/home")
+map (scan "system" host systemArgs) systemFiles ++ map (scan "home" user homeArgs) homeFiles
