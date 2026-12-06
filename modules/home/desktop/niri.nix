@@ -8,7 +8,6 @@
 
 let
   cfg = config.vex.desktop.niri;
-  wallpaper = config.vex.desktop.wallpaper;
 
   # ghostty's default `command` is the user's login shell, which is not the
   # wrapped vex fish binary (that's just a package, never registered as a
@@ -21,39 +20,20 @@ let
     zellijThemeName = config.vex.shell.zellij.theme.name;
     zellijThemeColors = config.vex.shell.zellij.theme.colors;
   };
-
-  # Always derived from the actual wallpaper file, not hardcoded — picks the
-  # lightest color in its (reduced) palette, so a wallpaper change on rebuild
-  # automatically re-derives the accent.
-  wallpaperAccentColor = lib.removeSuffix "\n" (
-    builtins.readFile (
-      pkgs.runCommand "wallpaper-accent-color"
-        {
-          nativeBuildInputs = [
-            pkgs.imagemagick
-            pkgs.gawk
-          ];
-        }
-        ''
-          magick ${wallpaper} -resize 256x256 -colors 16 -unique-colors txt:- | \
-            awk '
-              match($0, /#([0-9A-Fa-f]{6})/, m) {
-                hex = m[1];
-                r = strtonum("0x" substr(hex,1,2));
-                g = strtonum("0x" substr(hex,3,2));
-                b = strtonum("0x" substr(hex,5,2));
-                lum = 0.299*r + 0.587*g + 0.114*b;
-                if (lum > maxlum) { maxlum = lum; best = "#" hex; }
-              }
-              END { print best }
-            ' > $out
-        ''
-    )
-  );
 in
 {
   options.vex.desktop.niri = {
     enable = lib.mkEnableOption "the Niri desktop session (keybinds, autostart, userland tools)";
+
+    # A fixed value rather than one derived from the wallpaper at evaluation
+    # time: deriving it needed import-from-derivation (an ImageMagick build
+    # during every evaluation). The default is what that derivation produced
+    # for the bundled wallpaper.
+    accentColor = lib.mkOption {
+      type = lib.types.strMatching "#[0-9A-Fa-f]{6}";
+      default = "#333547";
+      description = "Focus-ring color for the active window. The default matches the bundled wallpaper; see the README for deriving one from your own.";
+    };
 
     terminal = {
       fontFamily = lib.mkOption {
@@ -107,7 +87,7 @@ in
 
           focus-ring = {
             width = 3;
-            active-color = wallpaperAccentColor;
+            active-color = cfg.accentColor;
             inactive-color = "#3c3c3c";
           };
 

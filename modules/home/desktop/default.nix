@@ -10,7 +10,7 @@ in
     wallpaper = lib.mkOption {
       type = lib.types.path;
       default = ./niri-assets/wallpaper.jpg;
-      description = "Wallpaper used by both niri (for its derived accent color) and Noctalia.";
+      description = "Wallpaper shown by Noctalia. If you change it, consider setting vex.desktop.niri.accentColor to match.";
     };
   };
 

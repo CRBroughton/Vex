@@ -265,8 +265,17 @@ A niri-based desktop session: [niri](https://github.com/YaLTeR/niri) (scrollable
 | `vex.desktop.enable` | bool | `false` | Enable niri + noctalia together. |
 | `vex.desktop.niri.enable` | bool | `false` | Niri alone (compositor, keybinds, greetd/tuigreet login). |
 | `vex.desktop.noctalia.enable` | bool | `false` | Noctalia alone (bar, launcher, wallpaper, a built-in `Mod+Slash` keybind cheatsheet shipped as a noctalia plugin). |
+| `vex.desktop.wallpaper` | path | bundled | Wallpaper shown by Noctalia (home). |
+| `vex.desktop.niri.accentColor` | string | `"#333547"` | Focus-ring color of the active window (home). The default matches the bundled wallpaper. |
 
-The individual toggles still exist if you want niri without noctalia (or vice versa), but the wallpaper and a couple of niri's own defaults (window rounding, focus-ring color auto-derived from the wallpaper) currently assume both are on together.
+The individual toggles still exist if you want niri without noctalia (or vice versa), but the wallpaper and a couple of niri's own defaults (window rounding, a focus-ring color picked to match the bundled wallpaper) currently assume both are on together.
+
+To match the focus ring to your own wallpaper, list the colors of its reduced palette, pick the lightest and set it as `vex.desktop.niri.accentColor`:
+
+```bash
+nix shell nixpkgs#imagemagick --command \
+  magick wallpaper.jpg -resize 256x256 -colors 16 -unique-colors txt:- | grep -o '#[0-9A-F]\{6\}'
+```
 
 ```nix
 # hosts/my-machine/default.nix (system)

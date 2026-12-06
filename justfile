@@ -52,13 +52,13 @@ test-home:
 test-home-darwin:
     cd playground && nix build '.#homeConfigurations.demo-darwin.activationPackage'
 
-# Build the VexOS system, evaluation only (proves mkHost evaluates)
+# Build the VexOS system, evaluation only (proves mkHost evaluates, with no import-from-derivation)
 test-os:
-    cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run
+    cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
 # Build the fleet server host, evaluation only (proves vex.server and vex.agent evaluate)
 test-os-server:
-    cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run
+    cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
 # Format all Nix files
 fmt:
