@@ -61,10 +61,14 @@
       system:
       let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
+        vex = pkgs.callPackage ./cli { };
       in
       {
-        packages.default = pkgs.callPackage ./cli { inherit pkgs; };
-        packages.shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
+        packages = {
+          default = vex;
+          inherit vex;
+          shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
+        };
       }
     )
     // {

@@ -44,6 +44,12 @@ install-iso device:
 check:
     nix flake check
 
+# Vet, test and build the Go CLI (the Nix build runs the tests too)
+test-cli:
+    cd cli && nix shell nixpkgs#go --command go vet ./...
+    cd cli && nix shell nixpkgs#go --command go test ./...
+    nix build .#vex --no-link
+
 # Build the Vex Home activation package (proves mkUser evaluates/builds)
 test-home:
     cd playground && nix build '.#homeConfigurations.demo.activationPackage'
@@ -77,9 +83,10 @@ manifests:
 check-manifests:
     nix shell nixpkgs#jq nixpkgs#check-jsonschema --command checker/manifests.sh
 
-# Format all Nix files
+# Format all Nix and Go files
 fmt:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt {} +
+    nix shell nixpkgs#go --command gofmt -w cli
 
 # Lint all Nix files, auto-fixing what statix can
 lint:
@@ -92,6 +99,7 @@ dead:
 # Verify formatting without writing changes (CI-safe)
 fmt-check:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt --check {} +
+    test -z "$(nix shell nixpkgs#go --command gofmt -l cli)"
 
 # Verify lint without writing changes (CI-safe)
 lint-check:
@@ -112,6 +120,7 @@ ci:
     just test-os
     just test-os-server
     just test-data
+    just test-cli
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -125,6 +134,7 @@ ci-check:
     just test-os
     just test-os-server
     just test-data
+    just test-cli
     just test-home-darwin
 
 # Update flake inputs

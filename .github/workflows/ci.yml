@@ -42,6 +42,14 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-os-server
 
+  # Vets, tests and builds the Go CLI
+  test-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-cli
+
   # Proves data-driven hosts and users (vex.json) evaluate, on Linux and macOS
   test-data:
     runs-on: ubuntu-latest

@@ -410,7 +410,7 @@ nix run github:CRBroughton/vex -- new go ./my-project
 nix run github:CRBroughton/vex -- new odin ./my-project
 ```
 
-Templates are baked into the `vex` package at build time, so `vex new` works fully offline — no network fetch, no flake registry resolution at runtime.
+Templates are baked into the `vex` package at build time, so `vex new` works fully offline — no network fetch, no flake registry resolution at runtime. Answers can be piped when there is no terminal: `printf 'y\nn\n\n' | vex new go ./app` (Postgres yes, Redis no, pre-commit default yes). The CLI is written in Go; see [`cli/`](cli/README.md).
 
 Enter the environment with `devenv shell`, or set up auto-activation once per project — `vex.shell` is Fish, which loads devenv's hook automatically (it ships with the Nix-installed package, no extra tooling):
 
