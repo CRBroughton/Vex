@@ -1,0 +1,355 @@
+// Package tui is the fleet dashboard `ssh vex@server` opens: hosts on the
+// left, the selected host's status, modules, log and deploy history on the
+// right, the activity feed below. It reads what the hub wrote, refreshes
+// every two seconds, and sends edits through the hub like the commands do.
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/CRBroughton/vex/cli/internal/access"
+	"github.com/CRBroughton/vex/cli/internal/catalog"
+	"github.com/CRBroughton/vex/cli/internal/fleet"
+	"github.com/CRBroughton/vex/cli/internal/fleetview"
+)
+
+// Snapshot is everything one frame shows.
+type Snapshot struct {
+	View    *fleetview.View
+	Fleet   *fleet.Fleet // nil if the repo clone can't be read
+	Catalog *catalog.Catalog
+}
+
+// Deps is how the dashboard reads the fleet and changes it.
+type Deps struct {
+	Load   func() Snapshot
+	Edit   func(fleet.Edit) (rev string, err error)
+	Person *access.Person
+	Every  time.Duration // refresh interval
+}
+
+const (
+	focusHosts = iota
+	focusMain
+	focusActivity
+)
+
+var tabs = []string{"Status", "Modules", "Log", "History"}
+
+const (
+	tabStatus = iota
+	tabModules
+	tabLog
+	tabHistory
+)
+
+// Model is the dashboard's state.
+type Model struct {
+	deps Deps
+	snap Snapshot
+	w, h int
+
+	host   string // selected host, kept across refreshes and re-sorting
+	focus  int
+	tab    int
+	modSel int // selected row in the modules tab
+	scroll int // lines scrolled up from the bottom (log, activity)
+
+	confirm *pending // a yes/no question
+	input   *prompt  // a one-line answer
+	help    bool
+
+	flash    string
+	flashErr bool
+	busy     bool // an edit is on its way to the hub
+}
+
+type pending struct {
+	question string
+	edit     fleet.Edit
+}
+
+type prompt struct {
+	label  string
+	text   []rune
+	target fleet.Target
+	module string
+}
+
+type tickMsg time.Time
+
+type editDoneMsg struct {
+	edit fleet.Edit
+	rev  string
+	err  error
+}
+
+// New returns the dashboard; run it with tea.NewProgram.
+func New(d Deps) Model {
+	if d.Every == 0 {
+		d.Every = 2 * time.Second
+	}
+	m := Model{deps: d, snap: d.Load(), w: 100, h: 30}
+	if hs := m.hosts(); len(hs) > 0 {
+		m.host = hs[0].Name
+	}
+	return m
+}
+
+func (m Model) tick() tea.Cmd {
+	return tea.Tick(m.deps.Every, func(t time.Time) tea.Msg { return tickMsg(t) })
+}
+
+// Init starts the refresh timer.
+func (m Model) Init() tea.Cmd { return m.tick() }
+
+func (m Model) hosts() []*fleetview.Host {
+	if m.snap.View == nil {
+		return nil
+	}
+	return m.snap.View.Hosts
+}
+
+// selected is the selected host, or nil when there are none.
+func (m Model) selected() *fleetview.Host {
+	for _, h := range m.hosts() {
+		if h.Name == m.host {
+			return h
+		}
+	}
+	if hs := m.hosts(); len(hs) > 0 {
+		return hs[0]
+	}
+	return nil
+}
+
+func (m Model) selectedIndex() int {
+	for i, h := range m.hosts() {
+		if h.Name == m.host {
+			return i
+		}
+	}
+	return 0
+}
+
+// Update handles keys, resizes, refreshes and finished edits.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+		return m, nil
+	case tickMsg:
+		m.snap = m.deps.Load()
+		return m, m.tick()
+	case editDoneMsg:
+		m.busy = false
+		if msg.err != nil {
+			m.flash, m.flashErr = msg.err.Error(), true
+		} else {
+			what := strings.SplitN(msg.edit.Message(), ": ", 2)[1]
+			m.flash, m.flashErr = fmt.Sprintf("%s (%s): the server builds it, then %s deploys it", what, fleetview.Short(msg.rev), msg.edit.Target.Name), false
+			if msg.edit.Target.Kind == "user" {
+				m.flash = fmt.Sprintf("%s (%s): built, then deployed wherever %s logs in", what, fleetview.Short(msg.rev), msg.edit.Target.Name)
+			}
+		}
+		m.snap = m.deps.Load()
+		return m, nil
+	case tea.KeyMsg:
+		return m.key(msg)
+	}
+	return m, nil
+}
+
+func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	key := k.String()
+	if key == "ctrl+c" {
+		return m, tea.Quit
+	}
+	if m.input != nil {
+		return m.inputKey(k)
+	}
+	if m.confirm != nil {
+		switch key {
+		case "y", "Y", "enter":
+			e := m.confirm.edit
+			m.confirm = nil
+			return m.send(e)
+		default:
+			m.confirm = nil
+			m.flash = "cancelled"
+			m.flashErr = false
+		}
+		return m, nil
+	}
+	if m.help {
+		m.help = false
+		return m, nil
+	}
+	m.flash = ""
+
+	switch key {
+	case "q":
+		return m, tea.Quit
+	case "?":
+		m.help = true
+	case "r":
+		m.snap = m.deps.Load()
+	case "tab":
+		m.focus = (m.focus + 1) % 3
+		m.scroll = 0
+	case "shift+tab":
+		m.focus = (m.focus + 2) % 3
+		m.scroll = 0
+	case "left", "h":
+		if m.focus > focusHosts {
+			m.focus = focusHosts
+		}
+	case "right", "l", "enter":
+		if m.focus == focusHosts {
+			m.focus = focusMain
+		}
+	case "]":
+		m.tab, m.scroll = (m.tab+1)%len(tabs), 0
+	case "[":
+		m.tab, m.scroll = (m.tab+len(tabs)-1)%len(tabs), 0
+	case "1", "2", "3", "4":
+		m.tab, m.scroll = int(key[0]-'1'), 0
+	case "up", "k":
+		m.move(-1)
+	case "down", "j":
+		m.move(1)
+	case "pgup":
+		m.scroll += 10
+	case "pgdown":
+		m.scroll = max(0, m.scroll-10)
+	case " ", "a", "d":
+		if m.tab == tabModules {
+			return m.toggle(key)
+		}
+	case "e":
+		if m.tab == tabModules {
+			return m.editOption()
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) move(d int) {
+	switch {
+	case m.focus == focusHosts:
+		hs := m.hosts()
+		if len(hs) == 0 {
+			return
+		}
+		i := min(max(m.selectedIndex()+d, 0), len(hs)-1)
+		m.host, m.modSel, m.scroll = hs[i].Name, 0, 0
+	case m.focus == focusMain && m.tab == tabModules:
+		rows := m.moduleRows()
+		for i := m.modSel + d; i >= 0 && i < len(rows); i += d {
+			if !rows[i].header {
+				m.modSel = i
+				return
+			}
+		}
+	default: // scrolling text: up goes back in time
+		m.scroll = max(0, m.scroll-d)
+	}
+}
+
+// toggle asks to turn the selected module on or off.
+func (m Model) toggle(key string) (tea.Model, tea.Cmd) {
+	row, ok := m.selectedModule()
+	if !ok {
+		return m, nil
+	}
+	if err := m.deps.Person.CanEdit(row.target); err != nil {
+		m.flash, m.flashErr = err.Error(), true
+		return m, nil
+	}
+	switch {
+	case row.on && key != "a":
+		m.confirm = &pending{
+			question: fmt.Sprintf("Turn %s off for %s?", row.module.Name, row.target),
+			edit:     fleet.Edit{Op: "remove", Target: row.target, Module: row.module.Name},
+		}
+	case !row.on && key != "d":
+		m.confirm = &pending{
+			question: fmt.Sprintf("Turn %s on for %s?", row.module.Name, row.target),
+			edit:     fleet.Edit{Op: "add", Target: row.target, Module: row.module.Name},
+		}
+	}
+	return m, nil
+}
+
+// editOption asks for option=value for the selected module.
+func (m Model) editOption() (tea.Model, tea.Cmd) {
+	row, ok := m.selectedModule()
+	if !ok {
+		return m, nil
+	}
+	if err := m.deps.Person.CanEdit(row.target); err != nil {
+		m.flash, m.flashErr = err.Error(), true
+		return m, nil
+	}
+	if !row.on {
+		m.flash, m.flashErr = fmt.Sprintf("turn %s on first (space)", row.module.Name), true
+		return m, nil
+	}
+	m.input = &prompt{
+		label:  fmt.Sprintf("%s on %s: option=value ", row.module.Name, row.target),
+		target: row.target, module: row.module.Name,
+	}
+	return m, nil
+}
+
+func (m Model) inputKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	p := m.input
+	switch k.Type {
+	case tea.KeyEsc:
+		m.input = nil
+		return m, nil
+	case tea.KeyEnter:
+		m.input = nil
+		text := strings.TrimSpace(string(p.text))
+		key, value, ok := strings.Cut(text, "=")
+		if !ok || strings.TrimSpace(key) == "" {
+			m.flash, m.flashErr = "write option=value, e.g. operation=boot", true
+			return m, nil
+		}
+		e := fleet.Edit{Op: "set", Target: p.target, Module: p.module,
+			Path: strings.Split(strings.TrimSpace(key), "."), Value: fleet.ParseValue(strings.TrimSpace(value))}
+		if strings.TrimSpace(value) == "" {
+			e.Op, e.Value = "unset", nil
+		}
+		return m.send(e)
+	case tea.KeyBackspace:
+		if len(p.text) > 0 {
+			p.text = p.text[:len(p.text)-1]
+		}
+	case tea.KeyRunes, tea.KeySpace:
+		p.text = append(p.text, k.Runes...)
+		if k.Type == tea.KeySpace {
+			p.text = append(p.text, ' ')
+		}
+	}
+	return m, nil
+}
+
+// send makes the edit through the hub, off the UI goroutine.
+func (m Model) send(e fleet.Edit) (tea.Model, tea.Cmd) {
+	if m.busy {
+		m.flash, m.flashErr = "one change at a time; the last one is still on its way", true
+		return m, nil
+	}
+	m.busy = true
+	m.flash, m.flashErr = strings.SplitN(e.Message(), ": ", 2)[1]+"...", false
+	edit := m.deps.Edit
+	return m, func() tea.Msg {
+		rev, err := edit(e)
+		return editDoneMsg{edit: e, rev: rev, err: err}
+	}
+}

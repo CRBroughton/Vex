@@ -54,7 +54,10 @@ pkgs.testers.runNixOSTest {
         hubUrl = "http://server:5001";
       };
       services.openssh.enable = true; # generates the host key reports are signed with
-      environment.systemPackages = [ vex ];
+      environment.systemPackages = [
+        vex
+        pkgs.util-linux # script: a terminal for ssh -t
+      ];
       nix.enable = true;
     };
   };
@@ -152,5 +155,13 @@ pkgs.testers.runNixOSTest {
         # A key not in fleet.json gets nothing.
         client.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/eve")
         client.fail(f"{ssh} -i /root/eve vex@server status")
+
+    with subtest("ssh -t vex@server opens the dashboard"):
+        out = client.succeed(
+            "(sleep 4; printf q) | TERM=xterm-256color script -qec"
+            " 'ssh -tt -o StrictHostKeyChecking=no -i /root/ada vex@server' /dev/null"
+        )
+        for want in ["Fleet", "Hosts", "Activity", "client", "Status"]:
+            assert want in out, f"{want} missing from the dashboard: {out[-2000:]}"
   '';
 }
