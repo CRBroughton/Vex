@@ -10,6 +10,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/catalog"
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/scaffold"
+	"github.com/charmbracelet/x/term"
 )
 
 // Set at build time (-ldflags -X) to the templates, modules and schemas
@@ -156,13 +157,10 @@ func plural(n int) string {
 	return "s"
 }
 
-// isTerminal reports whether r is a character device: prompts are only
-// shown to a person, as with bash's `read -p`.
+// isTerminal reports whether r is a terminal (not just a character device:
+// /dev/null is one too). Prompts are only shown to a person, as with bash's
+// `read -p`.
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
-	if !ok {
-		return false
-	}
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
+	return ok && term.IsTerminal(f.Fd())
 }
