@@ -366,3 +366,18 @@ func TestSpinnerWhileBusy(t *testing.T) {
 		t.Fatal("the spinner kept going once the host was done")
 	}
 }
+
+func TestModulesFooterFollowsTheSelection(t *testing.T) {
+	h := newHarness(t, admin)
+	h.press("down", "2", "right")
+	for name, want := range map[string]string{
+		"git":       "space off: this machine or all of ada's  e set option: same choice",
+		"tailscale": "space off  e set option",
+		"server":    "space on",
+	} {
+		h.selectModule(t, name)
+		if s := h.screen(t); !strings.Contains(s, want) || !strings.Contains(s, "◇ user's default") {
+			t.Errorf("%s: footer missing %q:\n%s", name, want, s[strings.LastIndex(s, "\n"):])
+		}
+	}
+}

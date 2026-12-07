@@ -542,7 +542,7 @@ func (m Model) footer() string {
 	}
 	keys := "←→ panels  ↑↓ move  [ ] tabs  r refresh  ? help  q quit"
 	if m.tab == tabModules {
-		keys = "space on/off  e set option  ↑↓ move  [ ] tabs  ? help  q quit"
+		keys = m.moduleKeys() + "  ·  ● this machine  ◇ user's default  ◆ changed here  ○ off  ·  ? help"
 	}
 	return dim.Render(fit(keys, m.w))
 }
@@ -569,4 +569,22 @@ func helpLines() []string {
 		"",
 		dim.Render("Any key closes this."),
 	}
+}
+
+// moduleKeys says what space and e do to the selected module.
+func (m Model) moduleKeys() string {
+	row, ok := m.selectedModule()
+	if !ok {
+		return "↑↓ move"
+	}
+	e := row.entry
+	switch e.Source {
+	case fleet.OnHost:
+		return "space off  e set option"
+	case fleet.Default, fleet.Changed:
+		return "space off: this machine or all of " + e.User + "'s  e set option: same choice"
+	case fleet.OffHere:
+		return "space back on (" + e.User + "'s default)"
+	}
+	return "space on"
 }
