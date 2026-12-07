@@ -130,6 +130,8 @@ pkgs.testers.runNixOSTest {
     with subtest("ssh vex@server shows each person what fleet.json lets them see"):
         out = client.succeed(f"{ssh} -i /root/ada vex@server status")
         assert "client" in out and "server" in out, out
+        # The commit subject comes from git: sshd runs vex through its wrapper.
+        assert out.splitlines()[0].rstrip().endswith(" init"), out
         out = client.succeed(f"{ssh} -i /root/ada vex@server whoami")
         assert "ada; may change everything (admin)" in out, out
         out = client.succeed(f"{ssh} -i /root/sam vex@server status")
@@ -157,9 +159,12 @@ pkgs.testers.runNixOSTest {
         client.fail(f"{ssh} -i /root/eve vex@server status")
 
     with subtest("ssh -t vex@server opens the dashboard"):
+        # script gives ssh a terminal: sized, since a 0x0 one only gets "make
+        # the terminal bigger". It never answers the start-up colour query,
+        # which waits 5s and eats any key sent meanwhile, so q comes later.
         out = client.succeed(
-            "(sleep 4; printf q) | TERM=xterm-256color script -qec"
-            " 'ssh -tt -o StrictHostKeyChecking=no -i /root/ada vex@server' /dev/null"
+            "(sleep 10; printf q) | TERM=xterm-256color timeout 60 script -qec"
+            " 'stty cols 120 rows 40; ssh -tt -o StrictHostKeyChecking=no -i /root/ada vex@server' /dev/null"
         )
         for want in ["Fleet", "Hosts", "Activity", "client", "Status"]:
             assert want in out, f"{want} missing from the dashboard: {out[-2000:]}"

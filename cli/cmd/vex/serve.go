@@ -58,10 +58,15 @@ func runKeys(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "vex keys: %v\n", err)
 		return 1
 	}
-	self, err := os.Executable()
-	if err != nil {
-		fmt.Fprintf(stderr, "vex keys: %v\n", err)
-		return 1
+	// --vex names the program sshd runs: os.Executable would be the binary
+	// behind a wrapper, without the PATH the wrapper sets (git).
+	self := flags["vex"]
+	if self == "" {
+		var err error
+		if self, err = os.Executable(); err != nil {
+			fmt.Fprintf(stderr, "vex keys: %v\n", err)
+			return 1
+		}
 	}
 	for _, line := range people.AuthorizedKeys(self) {
 		fmt.Fprintln(stdout, line)

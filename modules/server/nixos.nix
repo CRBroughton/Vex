@@ -312,7 +312,7 @@ in
           mode = "0555";
           text = ''
             #!${pkgs.runtimeShell}
-            exec ${lib.getExe vex} keys "$@"
+            exec ${lib.getExe vex} keys --vex=${lib.getExe vex} "$@"
           '';
         };
 
