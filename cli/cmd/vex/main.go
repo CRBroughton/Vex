@@ -54,6 +54,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runServe(args[1:], stdin, stdout, stderr)
 	case "keys":
 		return runKeys(args[1:], stdout, stderr)
+	case "join":
+		return runJoin(args[1:], stdin, stdout, stderr)
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -71,6 +73,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  vex new <template> [directory]   start a project from a template")
 	fmt.Fprintf(w, "      templates: %s\n", strings.Join(templates, ", "))
 	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
+	fmt.Fprintln(w, "  vex join <address>               add the machine at <address> to your fleet (vex join --help)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, editUsage)
 	fmt.Fprintln(w, "")
