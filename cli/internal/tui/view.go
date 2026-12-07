@@ -332,11 +332,17 @@ type moduleRow struct {
 	header bool
 	title  string
 	host   string
+	user   string // the machine's user (with a users/<name>/vex.json), if any
 	entry  fleet.Entry
 }
 
 func (r moduleRow) hostTarget() fleet.Target { return fleet.Target{Kind: "host", Name: r.host} }
-func (r moduleRow) userTarget() fleet.Target { return fleet.Target{Kind: "user", Name: r.entry.User} }
+func (r moduleRow) userTarget() fleet.Target {
+	if r.entry.User != "" {
+		return fleet.Target{Kind: "user", Name: r.entry.User}
+	}
+	return fleet.Target{Kind: "user", Name: r.user}
+}
 
 // fromDefault reports a module the machine has through its user's defaults.
 func (r moduleRow) fromDefault() bool {
@@ -361,9 +367,13 @@ func (m Model) moduleRows() []moduleRow {
 	if len(users) > 0 {
 		title += " (user " + strings.Join(users, ", ") + ")"
 	}
+	user := ""
+	if len(users) > 0 {
+		user = users[0]
+	}
 	rows := []moduleRow{{header: true, title: title}}
 	for _, e := range fleet.Machine(f, cat, h.Name) {
-		rows = append(rows, moduleRow{host: h.Name, entry: e})
+		rows = append(rows, moduleRow{host: h.Name, user: user, entry: e})
 	}
 	return rows
 }
@@ -558,7 +568,8 @@ func helpLines() []string {
 		"  space         turn the selected module on or off (asks first)",
 		"  e             set an option of the selected module: option=value",
 		"                ● this machine  ◇ its user's default  ◆ a default changed here  ○ off",
-		"                a default asks: [t] this machine only or [a] all of that user's",
+		"                a default, or a personal module turned on, asks:",
+		"                [t] this machine only or [a] all of that user's machines",
 		"                (empty value: back to the default)",
 		"  pgup pgdn     scroll further",
 		"  r             refresh now (it refreshes every 2 seconds)",
@@ -585,6 +596,9 @@ func (m Model) moduleKeys() string {
 		return "space off: this machine or all of " + e.User + "'s  e set option: same choice"
 	case fleet.OffHere:
 		return "space back on (" + e.User + "'s default)"
+	}
+	if fleet.Personal(e.Module) && row.user != "" {
+		return "space on: this machine or all of " + row.user + "'s"
 	}
 	return "space on"
 }

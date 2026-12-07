@@ -304,7 +304,11 @@ func TestTurningOnAsksForRequiredOptions(t *testing.T) {
 	h.press("down", "2", "right")
 	h.selectModule(t, "niri")
 	h.press("space")
-	if s := h.screen(t); !strings.Contains(s, "niri on desk needs output= scale=") || h.m.confirm != nil {
+	if s := h.screen(t); !strings.Contains(s, "Turn niri on:  [t] this machine only   [a] all of ada's machines") {
+		t.Fatalf("no choice:\n%s", s)
+	}
+	h.press("t")
+	if s := h.screen(t); !strings.Contains(s, "niri for desk needs output= scale=") || h.m.confirm != nil {
 		t.Fatalf("no prompt for the required options:\n%s", s)
 	}
 	h.m.input.text = []rune(`output="DP 1" scale=2`)
@@ -379,5 +383,21 @@ func TestModulesFooterFollowsTheSelection(t *testing.T) {
 		if s := h.screen(t); !strings.Contains(s, want) || !strings.Contains(s, "◇ user's default") {
 			t.Errorf("%s: footer missing %q:\n%s", name, want, s[strings.LastIndex(s, "\n"):])
 		}
+	}
+}
+
+func TestTurnOnForAllOfTheUsersMachines(t *testing.T) {
+	h := newHarness(t, admin)
+	h.press("down", "2", "right")
+	h.selectModule(t, "niri")
+	h.press("space", "a")
+	if len(h.edits) != 1 || h.edits[0].Op != "add" || h.edits[0].Target != (fleet.Target{Kind: "user", Name: "ada"}) {
+		t.Fatalf("edits: %+v", h.edits)
+	}
+	// A system module has no user to choose: it asks y/n for the machine.
+	h.selectModule(t, "server")
+	h.press("space")
+	if h.m.choose != nil || h.m.confirm == nil {
+		t.Fatal("a system module offered all of ada's machines")
 	}
 }

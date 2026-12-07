@@ -339,6 +339,15 @@ func (m Model) toggle(key string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if e.Source == fleet.Off && fleet.Personal(e.Module) && row.user != "" {
+		// A personal module: on for this machine, or a new default.
+		m.choose = &choice{
+			question: fmt.Sprintf("Turn %s on:", name),
+			here:     here, all: row.userTarget(),
+			edit: fleet.Edit{Op: "add", Module: name},
+		}
+		return m, nil
+	}
 	if err := m.deps.Person.CanEdit(here); err != nil {
 		m.flash, m.flashErr = err.Error(), true
 		return m, nil
@@ -426,6 +435,15 @@ func (m Model) chooseKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if err := m.deps.Person.CanEdit(t); err != nil {
 		m.flash, m.flashErr = err.Error(), true
+		return m, nil
+	}
+	if mod := m.snap.Catalog.Modules[c.edit.Module]; c.edit.Op == "add" && len(required(mod)) > 0 {
+		need := required(mod)
+		m.input = &prompt{
+			label:  fmt.Sprintf("%s for %s needs ", c.edit.Module, t),
+			text:   []rune(strings.Join(need, "= ") + "="),
+			target: t, module: c.edit.Module, add: true,
+		}
 		return m, nil
 	}
 	e := c.edit
