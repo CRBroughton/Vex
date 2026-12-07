@@ -116,7 +116,7 @@ func (m Model) Init() tea.Cmd {
 }
 
 // spinFrames animate hosts with work in flight.
-var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+var spinFrames = []string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"}
 
 const spinEvery = 100 * time.Millisecond
 
