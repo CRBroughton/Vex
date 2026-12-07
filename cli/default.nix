@@ -25,7 +25,7 @@ buildGoModule {
   modRoot = "cli";
 
   # Update after changing go.mod: set lib.fakeHash, build, copy the hash Nix reports.
-  vendorHash = "sha256-KyQfoDL+kEjGOaTrWZLllGV4MNcj14baltwHga5clDc=";
+  vendorHash = "sha256-cnnxVNnokjiJke8wj7cm9kfn4I3CEyIlDeWSKF8lzqU=";
 
   subPackages = [ "cmd/vex" ];
 
