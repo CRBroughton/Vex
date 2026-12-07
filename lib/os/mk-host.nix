@@ -28,7 +28,7 @@ let
 
   # A host is data-driven when hosts/<name>/vex.json exists: then system,
   # stateVersion, users and modules come from it, and the host directory
-  # holds hardware.nix plus optional disk.nix (disko) and extra.nix
+  # holds optional hardware.nix, disk.nix (disko) and extra.nix
   # (hand-written) instead of a default.nix.
   hostData = data.readJSON (hostDir + "/vex.json");
   where = "hosts/${hostname}/vex.json";
@@ -51,10 +51,10 @@ let
     if host == null then
       [ hostModule ]
     else
-      [
-        (hostDir + "/hardware.nix")
-        { networking.hostName = host.host; }
-      ]
+      [ { networking.hostName = host.host; } ]
+      # hardware.nix: written by the install (nixos-generate-config); a new
+      # machine has none until then.
+      ++ lib.optional (builtins.pathExists (hostDir + "/hardware.nix")) (hostDir + "/hardware.nix")
       # disk.nix: the disko layout nixos-anywhere installs with.
       ++ lib.optional (builtins.pathExists (hostDir + "/disk.nix")) (hostDir + "/disk.nix")
       ++ lib.optional (builtins.pathExists (hostDir + "/extra.nix")) (hostDir + "/extra.nix")

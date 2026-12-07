@@ -76,6 +76,21 @@ for host in server desktop; do
 done
 pass "server and desktop build (dry run)"
 
+# A machine is its directory: no flake.nix edit, and no hardware.nix until
+# the install writes one.
+mkdir hosts/laptop
+jq '.host = "laptop" | del(.modules.server)' hosts/desktop/vex.json > hosts/laptop/vex.json
+cp hosts/desktop/disk.nix hosts/desktop/extra.nix hosts/laptop/
+git add -A
+names=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames \
+  --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+[ "$names" = '["desktop","laptop","server"]' ] || fail "hosts found: $names"
+nix eval --raw .#nixosConfigurations.laptop.config.system.build.toplevel.drvPath \
+  --override-input vex "git+file://$repo" --no-write-lock-file >/dev/null 2>&1 \
+  || fail "a machine with no hardware.nix does not evaluate"
+git rm -rqf hosts/laptop
+pass "every hosts/*/vex.json is a machine, hardware.nix or not"
+
 # vex check accepts the generated fleet and names a mistake in it.
 vex=$(nix build "git+file://$repo#vex" --no-link --print-out-paths 2>/dev/null)
 "$vex/bin/vex" check . >/dev/null || fail "vex check rejects the generated fleet"

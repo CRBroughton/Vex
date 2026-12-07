@@ -5,15 +5,9 @@
 
   outputs =
     { self, vex, ... }:
-    let
-      # Each host is hosts/<name>/vex.json (+ hardware.nix, extra.nix).
-      # Add a machine: copy a host directory, edit its vex.json, list it here.
-      host = hostname: vex.osLib.mkHost { inherit self hostname; };
-    in
     {
-      nixosConfigurations = {
-        server = host "server";
-        desktop = host "desktop";
-      };
+      # Every hosts/<name>/vex.json is a machine (+ optional hardware.nix,
+      # disk.nix, extra.nix): `vex join` adds one, nothing to list here.
+      nixosConfigurations = vex.osLib.mkFleet { inherit self; };
     };
 }

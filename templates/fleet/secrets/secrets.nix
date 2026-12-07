@@ -4,7 +4,10 @@
 #   - hosts/<name>/host-key.pub (written by `just new-host`) makes <name> a
 #     recipient of the secrets it needs;
 #   - hosts/<name>.age holds that machine's private host key, for admins only
-#     (`just install` puts it on the machine).
+#     (the install puts it on the machine);
+#   - hosts/<name>-tailscale.age is a single-use Tailscale key for that
+#     machine alone (vex join mints it when the fleet keeps an OAuth client in
+#     tailscale-oauth.age, which only servers and admins can read).
 let
   admins = import ./admins.nix;
 
@@ -27,10 +30,19 @@ in
   # Deploy key with write access: the builder pushes built/<host> branches.
   "builder-key.age".publicKeys = admins ++ servers;
   "tailscale-key.age".publicKeys = admins ++ everyHost;
+  # A Tailscale OAuth client (id:secret, scope auth_keys, tag:fleet): the
+  # hub mints each new machine its own key with it.
+  "tailscale-oauth.age".publicKeys = admins ++ servers;
 }
 // builtins.listToAttrs (
-  map (name: {
-    name = "hosts/${name}.age";
-    value.publicKeys = admins;
-  }) hosts
+  builtins.concatMap (name: [
+    {
+      name = "hosts/${name}.age";
+      value.publicKeys = admins;
+    }
+    {
+      name = "hosts/${name}-tailscale.age";
+      value.publicKeys = admins ++ [ (keyOf name) ];
+    }
+  ]) hosts
 )

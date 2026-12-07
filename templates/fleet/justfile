@@ -71,7 +71,8 @@ cache-key:
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     nix-store --generate-binary-cache-key fleet-cache-1 "$tmp/secret" "$tmp/public"
     (cd secrets && {{ agenix }} -e cache-key.age < "$tmp/secret")
-    echo "Public key (put it in each machine's agent.cache.publicKey):"
+    cp "$tmp/public" secrets/cache-key.pub
+    echo "Public key (secrets/cache-key.pub; each machine's agent.cache.publicKey):"
     cat "$tmp/public"; echo
 
 # Lets the server's builder push built/<host> branches (vex.agent.waitForBuild):

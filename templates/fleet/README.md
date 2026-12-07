@@ -48,7 +48,7 @@ Needs `nix`, `just` and `ssh-keygen` on your machine, and root SSH (by key) to e
    ```
    The server joins the tailnet, starts the cache, and from then on builds every machine on each push. Every machine then follows the repo on its own.
 
-To add a machine later: copy a host directory, `just new-host <machine>`, add it to `flake.nix`, then step 5. To retire one, delete its directory and `secrets/hosts/<machine>.age`, then `just rekey`.
+To add a machine later: copy a host directory, `just new-host <machine>`, then step 5 (`flake.nix` finds every `hosts/*/vex.json`). To retire one, delete its directory and `secrets/hosts/<machine>.age`, then `just rekey`.
 
 For a machine that already runs NixOS and shouldn't be wiped: `just new-host <machine>`, put the key on it (`just _host-files <machine> keys && scp keys/etc/ssh/ssh_host_ed25519_key* root@<address>:/etc/ssh/ && rm -rf keys`), then `just deploy <machine> you@<address>`.
 
