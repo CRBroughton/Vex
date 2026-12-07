@@ -134,6 +134,10 @@ type NewMachine struct {
 	// TailscaleKey is the age file the tailscale module reads its auth key
 	// from: the fleet's shared one, or one made for this machine alone.
 	TailscaleKey string // e.g. "tailscale-key" or "hosts/laptop-tailscale"
+	// ExtraSecrets are more agenix secrets the machine reads, by name
+	// (secrets/<name>.age to /run/agenix/<name>): the server's cache-key
+	// and builder-key.
+	ExtraSecrets []string
 	StateVersion string
 }
 
@@ -246,7 +250,10 @@ func (m NewMachine) ExtraNix() []byte {
   users.users.root.openssh.authorizedKeys.keys = import ../../secrets/admins.nix;
 
   age.secrets.tailscale-key.file = ../../secrets/%s.age;
-}
 `, m.TailscaleKey)
+	for _, s := range m.ExtraSecrets {
+		fmt.Fprintf(&b, "  age.secrets.%s.file = ../../secrets/%s.age;\n", s, s)
+	}
+	b.WriteString("}\n")
 	return []byte(b.String())
 }

@@ -409,8 +409,11 @@ func (j joiner) takeOver(name, files, hardware, flake string) error {
 // it rather than whatever answers.
 func trustHostKey(target, pub string) {
 	host := target[strings.Index(target, "@")+1:]
-	_ = exec.Command("ssh-keygen", "-R", host).Run()
-	f, err := os.OpenFile(filepath.Join(os.Getenv("HOME"), ".ssh", "known_hosts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	known := filepath.Join(os.Getenv("HOME"), ".ssh", "known_hosts")
+	// -f: ssh-keygen would otherwise find home from passwd, not $HOME.
+	_ = exec.Command("ssh-keygen", "-R", host, "-f", known).Run()
+	_ = os.Remove(known + ".old")
+	f, err := os.OpenFile(known, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}

@@ -10,7 +10,8 @@ buildGoModule {
   version = "0.1.0";
 
   # The repo root, filtered to the Go module plus schema/ (the tests check
-  # fixtures against the real host and user schemas).
+  # fixtures against the real host and user schemas) and templates/ (vex
+  # setup is tested on the real fleet template).
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
@@ -20,6 +21,7 @@ buildGoModule {
       ./internal/fleet/testdata
       ./internal/status/testdata
       ../schema
+      ../templates
     ];
   };
   modRoot = "cli";
