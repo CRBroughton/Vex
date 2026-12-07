@@ -182,6 +182,26 @@
             ],
             "description": "Absolute path to the deploy key the hub fetches and pushes with. Handed to the hub as a systemd credential, so it stays readable by root only.",
             "x-nix-default": "config.vex.server.builder.sshDeployKeyFile"
+          },
+          "sshFrom": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": [
+              "100.64.0.0/10",
+              "fd7a:115c:a1e0::/48",
+              "127.0.0.0/8",
+              "::1"
+            ],
+            "description": "Addresses (CIDR) `ssh vex` is accepted from: by default the tailnet and the server itself, so the dashboard and fleet commands are not reachable from the internet even with a fleet.json key. `null` accepts any address. Other users' SSH is not affected."
           }
         },
         "type": "object"

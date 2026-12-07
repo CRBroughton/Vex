@@ -191,6 +191,18 @@ in
         defaultText = lib.literalExpression "config.vex.server.builder.sshDeployKeyFile";
         description = "Absolute path to the deploy key the hub fetches and pushes with. Handed to the hub as a systemd credential, so it stays readable by root only.";
       };
+
+      sshFrom = lib.mkOption {
+        type = lib.types.nullOr (lib.types.listOf lib.types.str);
+        default = [
+          "100.64.0.0/10"
+          "fd7a:115c:a1e0::/48"
+          "127.0.0.0/8"
+          "::1"
+        ];
+        example = [ "192.168.1.0/24" ];
+        description = "Addresses (CIDR) `ssh vex` is accepted from: by default the tailnet and the server itself, so the dashboard and fleet commands are not reachable from the internet even with a fleet.json key. `null` accepts any address. Other users' SSH is not affected.";
+      };
     };
   };
 
@@ -305,6 +317,13 @@ in
           enable = lib.mkDefault true;
           authorizedKeysCommand = "/etc/ssh/vex-keys %u";
           authorizedKeysCommandUser = "vex";
+          # From outside sshFrom, vex has no keys: a command that prints none
+          # (sshd wants a command path even to turn it off).
+          extraConfig = lib.mkIf (cfg.hub.sshFrom != null) ''
+            Match User vex Address *,${lib.concatMapStringsSep "," (a: "!" + a) cfg.hub.sshFrom}
+              AuthorizedKeysCommand /etc/ssh/vex-nokeys
+              AuthorizedKeysFile none
+          '';
         };
         # sshd refuses a command under /nix/store (group-writable), so a
         # root-owned copy in /etc runs it (a real file: mode makes it a copy).
@@ -314,6 +333,10 @@ in
             #!${pkgs.runtimeShell}
             exec ${lib.getExe vex} keys --vex=${lib.getExe vex} "$@"
           '';
+        };
+        environment.etc."ssh/vex-nokeys" = lib.mkIf (cfg.hub.sshFrom != null) {
+          mode = "0555";
+          text = "#!${pkgs.runtimeShell}\n";
         };
 
         systemd.services.vex-hub = {

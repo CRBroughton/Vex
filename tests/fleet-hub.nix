@@ -22,28 +22,36 @@ pkgs.testers.runNixOSTest {
   node.pkgsReadOnly = false;
 
   nodes = {
-    server = {
-      imports = vexCore ++ [ self.nixosModules.server ];
-      vex.server = {
-        enable = true;
-        cache = {
-          signKeyFile = "${secretKey}";
-          allowedInterfaces = [ "eth1" ];
-        };
-        hub = {
+    server =
+      { nodes, ... }:
+      {
+        imports = vexCore ++ [ self.nixosModules.server ];
+        vex.server = {
           enable = true;
-          # A local bare repo stands in for GitHub (created by the test).
-          repo = "file:///srv/fleet.git";
-          allowedInterfaces = [ "eth1" ];
+          cache = {
+            signKeyFile = "${secretKey}";
+            allowedInterfaces = [ "eth1" ];
+          };
+          hub = {
+            enable = true;
+            # A local bare repo stands in for GitHub (created by the test).
+            repo = "file:///srv/fleet.git";
+            allowedInterfaces = [ "eth1" ];
+            # Only the client may use ssh vex@server; the test checks a
+            # login from anywhere else (the server itself) is refused.
+            sshFrom = [
+              nodes.client.networking.primaryIPAddress
+              nodes.client.networking.primaryIPv6Address
+            ];
+          };
         };
+        services.openssh.enable = true;
+        environment.systemPackages = [
+          pkgs.git
+          pkgs.jq
+        ];
+        nix.enable = true;
       };
-      services.openssh.enable = true;
-      environment.systemPackages = [
-        pkgs.git
-        pkgs.jq
-      ];
-      nix.enable = true;
-    };
 
     client = {
       imports = vexCore ++ [ self.nixosModules.agent ];
@@ -157,6 +165,11 @@ pkgs.testers.runNixOSTest {
         # A key not in fleet.json gets nothing.
         client.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/eve")
         client.fail(f"{ssh} -i /root/eve vex@server status")
+
+    with subtest("ssh vex@server is refused from addresses outside sshFrom"):
+        server.succeed(f"echo '{client.succeed('cat /root/ada').strip()}' > /root/ada && chmod 600 /root/ada")
+        out = server.fail(f"{ssh} -i /root/ada vex@localhost status 2>&1")
+        assert "Permission denied" in out, out
 
     with subtest("ssh -t vex@server opens the dashboard"):
         # script gives ssh a terminal: sized, since a 0x0 one only gets "make
