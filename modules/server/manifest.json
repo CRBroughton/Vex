@@ -159,6 +159,18 @@
             "type": "boolean",
             "x-nix-default": "config.vex.server.builder.enable"
           },
+          "hostKeyFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "/etc/ssh/ssh_host_ed25519_key",
+            "description": "The server's SSH host key. The hub opens the fleet's shared secrets with it to re-encrypt them for each machine `vex join` adds. Handed over as a systemd credential; null: joining needs an admin to run `just rekey` instead."
+          },
           "port": {
             "default": 5001,
             "description": "Port the hub receives machine reports on.",

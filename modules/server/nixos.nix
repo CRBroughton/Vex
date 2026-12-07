@@ -192,6 +192,12 @@ in
         description = "Absolute path to the deploy key the hub fetches and pushes with. Handed to the hub as a systemd credential, so it stays readable by root only.";
       };
 
+      hostKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "/etc/ssh/ssh_host_ed25519_key";
+        description = "The server's SSH host key. The hub opens the fleet's shared secrets with it to re-encrypt them for each machine `vex join` adds. Handed over as a systemd credential; null: joining needs an admin to run `just rekey` instead.";
+      };
+
       sshFrom = lib.mkOption {
         type = lib.types.nullOr (lib.types.listOf lib.types.str);
         default = [
@@ -347,6 +353,7 @@ in
           path = [
             pkgs.git
             pkgs.openssh
+            config.nix.package # evaluates secrets/secrets.nix for new machines
           ];
           environment = {
             HOME = "/var/lib/vex";
@@ -366,10 +373,11 @@ in
               ]
               ++ lib.optional builderCfg.enable "--builder-status=/var/lib/vex-builder/status.json"
               ++ lib.optional (cfg.hub.sshDeployKeyFile != null) "--ssh-key=%d/deploy-key"
+              ++ lib.optional (cfg.hub.hostKeyFile != null) "--host-key=%d/host-key"
             );
-            LoadCredential = lib.optional (
-              cfg.hub.sshDeployKeyFile != null
-            ) "deploy-key:${cfg.hub.sshDeployKeyFile}";
+            LoadCredential =
+              lib.optional (cfg.hub.sshDeployKeyFile != null) "deploy-key:${cfg.hub.sshDeployKeyFile}"
+              ++ lib.optional (cfg.hub.hostKeyFile != null) "host-key:${cfg.hub.hostKeyFile}";
             User = "vex";
             Group = "vex";
             StateDirectory = "vex";

@@ -18,7 +18,7 @@ import (
 
 const fleetUsage = `Fleet services (run by the NixOS modules; see modules/README.md):
   vex report --hub=<url> [--key=<host key>] [--host=<name>] [--once]
-  vex hub --state=<dir> --repo=<git url> [--listen=<addr>] [--builder-status=<file>] [--ssh-key=<file>] [--socket=<path>]`
+  vex hub --state=<dir> --repo=<git url> [--listen=<addr>] [--builder-status=<file>] [--ssh-key=<file>] [--socket=<path>] [--host-key=<file>]`
 
 func flagOr(flags map[string]string, name, def string) string {
 	if v, ok := flags[name]; ok && v != "" {
@@ -100,6 +100,14 @@ func runHub(args []string, stderr io.Writer) int {
 		BuilderStatus: flags["builder-status"],
 		Socket:        flags["socket"],
 		Log:           log.New(stderr, "", 0),
+	}
+	// The server's host key, to re-encrypt secrets for new machines.
+	if p := flags["host-key"]; p != "" {
+		key, err := os.ReadFile(p)
+		if err != nil {
+			return fail(fmt.Errorf("--host-key: %w", err))
+		}
+		h.Identity = key
 	}
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		return fail(err)

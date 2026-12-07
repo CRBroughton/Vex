@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,7 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   set <target> <module>.<option> <value>       set an option
   unset <target> <module>.<option>             back to its default
   whoami                                       who you are and what you may change
+  machine new|hardware                         (admins; used by vex join) add a machine
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
 
@@ -129,6 +131,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serveList(cfg, p, words[1:], stdout, stderr)
 	case "add", "remove", "set", "unset":
 		return serveEdit(cfg, p, words[0], words[1:], stdout, stderr)
+	case "machine":
+		return serveMachine(cfg, p, words[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "error: unknown command %q\n\n%s\n", words[0], serveHelp)
 		return 1
@@ -259,4 +263,50 @@ func claimedTarget(spec string) fleet.Target {
 		return fleet.Target{Kind: "user", Name: name}
 	}
 	return fleet.Target{Kind: "host", Name: strings.TrimPrefix(spec, "host:")}
+}
+
+// serveMachine is how vex join adds a machine: `machine new` and `machine
+// hardware`, a JSON request on stdin and the hub's JSON answer on stdout.
+// Admins only: a new machine gets secrets and a place in everyone's fleet.
+func serveMachine(cfg serveConfig, p *access.Person, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	answer := func(v any, failed bool) int {
+		_ = json.NewEncoder(stdout).Encode(v)
+		if failed {
+			return 1
+		}
+		return 0
+	}
+	if len(args) != 1 || (args[0] != "new" && args[0] != "hardware") {
+		fmt.Fprintln(stderr, "usage: machine new|hardware < request.json (vex join sends these)")
+		return 2
+	}
+	if !p.Admin() {
+		return answer(hub.EditResponse{Error: p.Name + " may not add machines (only admins, fleet.json)", UserError: true}, true)
+	}
+	body, err := io.ReadAll(io.LimitReader(stdin, 4<<20))
+	if err != nil {
+		return answer(hub.EditResponse{Error: err.Error()}, true)
+	}
+	if args[0] == "hardware" {
+		var req hub.HardwareRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			return answer(hub.EditResponse{Error: "request: " + err.Error(), UserError: true}, true)
+		}
+		req.Author = p.Author()
+		resp, err := hub.SendHardware(cfg.socket, req)
+		if err != nil {
+			resp.Error = err.Error()
+		}
+		return answer(resp, resp.Error != "")
+	}
+	var req hub.MachineRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return answer(hub.MachineResponse{Error: "request: " + err.Error(), UserError: true}, true)
+	}
+	req.Author = p.Author()
+	resp, err := hub.SendMachine(cfg.socket, req)
+	if err != nil {
+		resp.Error = err.Error()
+	}
+	return answer(resp, resp.Error != "")
 }

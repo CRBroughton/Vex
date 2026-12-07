@@ -14,6 +14,8 @@ let
   vexCore = [
     "${self}/modules/core/contrib.nix"
     "${self}/modules/auto-upgrade/nixos.nix"
+    # age: the test checks who can open the secrets the hub writes.
+    { environment.systemPackages = [ pkgs.age ]; }
   ];
   vex = self.packages.${pkgs.stdenv.hostPlatform.system}.vex;
 in
@@ -170,6 +172,56 @@ pkgs.testers.runNixOSTest {
         server.succeed(f"echo '{client.succeed('cat /root/ada').strip()}' > /root/ada && chmod 600 /root/ada")
         out = server.fail(f"{ssh} -i /root/ada vex@localhost status 2>&1")
         assert "Permission denied" in out, out
+
+    with subtest("an admin adds a machine with ssh vex@server machine new"):
+        # A fleet with a server to copy settings from, a shared secret, and
+        # secrets.nix rules (just the ones this test needs).
+        server_json = json.dumps({"host": "server", "system": "x86_64-linux", "stateVersion": "25.05",
+            "modules": {"server": {}, "agent": {"repo": "/srv/fleet.git"}}})
+        rules = (
+            'let admins = [ "' + ada + '" ]; server = "' + server_key + '";'
+            ' laptop = ../hosts/laptop/host-key.pub;'
+            ' laptopKey = if builtins.pathExists laptop then [ (builtins.readFile laptop) ] else [ ];'
+            ' in { "tailscale-key.age".publicKeys = admins ++ [ server ] ++ laptopKey;'
+            ' "hosts/laptop.age".publicKeys = admins; }'
+        )
+        server.succeed(
+            "rm -rf /tmp/seed && git -c safe.directory='*' clone -q /srv/fleet.git /tmp/seed && mkdir -p /tmp/seed/secrets",
+            f"echo '{server_json}' > /tmp/seed/hosts/server/vex.json",
+            f"echo '{rules}' > /tmp/seed/secrets/secrets.nix",
+            "echo vex-test-1:6hK/WdDSXRWtVdtSzLtO8t2saRoHs3OuXdvG/HhpGkA= > /tmp/seed/secrets/cache-key.pub",
+            f"echo tskey-shared | age -r '{ada}' -r '{server_key}' -o /tmp/seed/secrets/tailscale-key.age",
+            "chown -R root:root /srv/fleet.git",
+            "cd /tmp/seed && git add -A && git -c user.name=t -c user.email=t@t commit -qm server"
+            " && git push -q /srv/fleet.git main",
+            "chown -R vex:vex /srv/fleet.git",
+        )
+        probe = {"UEFI": True, "Arch": "x86_64", "CPUs": 2, "Memory": 4,
+            "Disks": [{"Device": "/dev/vda", "Bytes": 21474836480, "Partitions": 0}], "DHCP": True}
+        req = json.dumps({"name": "laptop", "disk": "/dev/vda", "probe": probe})
+        out = client.fail(f"echo '{req}' | {ssh} -i /root/sam vex@server machine new")
+        assert "may not add machines" in out, out
+        out = client.succeed(f"echo '{req}' | {ssh} -i /root/ada vex@server machine new")
+        resp = json.loads(out)
+        assert resp.get("rev") and not resp.get("error"), out
+        # The host key comes back encrypted to admins; it opens the shared
+        # secret the hub re-encrypted (with the server's host key).
+        client.succeed(
+            f"echo '{resp['hostKey']}' | base64 -d | age -d -i /root/ada > /root/laptop-key",
+            "chmod 600 /root/laptop-key",
+            f"test \"$(ssh-keygen -y -f /root/laptop-key | cut -d' ' -f1,2)\" = '{resp['hostKeyPub']}'",
+        )
+        laptop_key = client.succeed("cat /root/laptop-key")
+        server.succeed(
+            f"echo '{laptop_key}' > /root/laptop-key && chmod 600 /root/laptop-key",
+            "git -c safe.directory='*' -C /srv/fleet.git log -1 --format='%an %s' main | grep -qx 'ada ✨ feat: add machine laptop'",
+            "git -c safe.directory='*' -C /srv/fleet.git show main:secrets/tailscale-key.age | age -d -i /root/laptop-key | grep -qx tskey-shared",
+            "git -c safe.directory='*' -C /srv/fleet.git show main:hosts/laptop/vex.json"
+            " | jq -e '.modules.agent.cache.url == \"http://server:5000\" and .system == \"x86_64-linux\"'",
+        )
+        hw = json.dumps({"name": "laptop", "content": "{ ... }: { }"})
+        client.succeed(f"echo '{hw}' | {ssh} -i /root/ada vex@server machine hardware")
+        server.succeed("git -c safe.directory='*' -C /srv/fleet.git show main:hosts/laptop/hardware.nix | grep -q '{ ... }'")
 
     with subtest("ssh -t vex@server opens the dashboard"):
         # script gives ssh a terminal: sized, since a 0x0 one only gets "make

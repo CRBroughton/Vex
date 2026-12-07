@@ -32,8 +32,13 @@ type Hub struct {
 	BuilderStatus string           // the builder's status.json; empty if no builder
 	Socket        string           // unix socket for edits from vex serve; empty: no edits
 	Catalog       *catalog.Catalog // modules, to check edits
-	Log           *log.Logger
-	Now           func() time.Time // for tests
+	// Identity is the server's SSH host key (OpenSSH PEM): it opens the
+	// secrets a new machine must be added to. Nil: machines can still be
+	// added when there are no shared secrets.
+	Identity []byte
+	HTTP     *http.Client // for the Tailscale API; nil: a default client
+	Log      *log.Logger
+	Now      func() time.Time // for tests
 
 	mu      sync.Mutex
 	builder *Builder

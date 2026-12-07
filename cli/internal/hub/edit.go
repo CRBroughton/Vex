@@ -97,7 +97,11 @@ func (h *Hub) ServeEdits(ctx context.Context, socket string, cat *catalog.Catalo
 		l.Close()
 		return err
 	}
-	srv := &http.Server{Handler: h.editHandler(cat), ReadHeaderTimeout: 10 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("/v1/edit", h.editHandler(cat))
+	mux.Handle("/v1/machine", h.machineHandler(cat))
+	mux.Handle("/v1/hardware", h.machineHandler(cat))
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
