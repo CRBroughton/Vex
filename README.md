@@ -224,16 +224,27 @@ The formats are described by [`schema/host.schema.json`](schema/host.schema.json
 
 ## A fleet: every machine in one repo
 
-To run several machines from one repo, start from the fleet template:
+To run several machines from one repo, two commands do the setup. From your computer (with `nix`, the GitHub CLI `gh`, and Tailscale), and root SSH by key to each target running any Linux:
 
 ```bash
-mkdir fleet && cd fleet
-nix flake init -t github:CRBroughton/vex#fleet
+vex setup 203.0.113.7      # the fleet server: repo, keys, secrets, install
+vex join 192.168.1.40      # each machine after: probe, files, install, first report
 ```
+
+`vex setup` looks at the machine (boot mode, disks, network). It asks for a name, your user, the disk and a GitHub repo, and prints a Tailscale policy to paste. Then it makes the repo from the fleet template, with:
+- your key as admin;
+- the server's host key, the cache signing key and the builder's deploy key;
+- every secret encrypted to the rules in `secrets/secrets.nix`.
+
+It pushes the repo, installs NixOS with nixos-anywhere, and waits until `ssh vex@<server>` answers over the tailnet. `vex join` asks the same questions, plus what the machine is (laptop, desktop, server). The server then writes the machine's files and host key, and re-encrypts the shared secrets for it. Your computer installs it, and `join` waits for the machine's first report. Both ask before wiping a disk; `--keep` takes over a machine that already runs NixOS instead.
+
+Give `vex setup` a Tailscale OAuth client (Auth Keys write scope, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
 
 One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
 
-The template has a server and a desktop described in `vex.json`, plus agenix secrets and a `justfile` (`new-host`, `probe`, `install`, `cache-key`, `tailscale-key`, `rollback`). Each machine's SSH host key is generated up front and kept in the repo, encrypted for admins, so a fresh install can decrypt its secrets on first boot. Its README is the step-by-step setup. Module details: [Fleet Server](modules/README.md#fleet-server-vexserver--vexos-only) and [Fleet Agent](modules/README.md#fleet-agent-vexagent--vexos-only).
+`ssh vex@server` (the dashboard, and edits as you) only works from the tailnet: `vex.server.hub.sshFrom`. Who may do what is `fleet.json`; only admins add machines.
+
+The template's `justfile` still does each step by hand (`new-host`, `probe`, `install`, `cache-key`, `tailscale-key`, `rekey`, `rollback`); its README covers that path. Module details: [Fleet Server](modules/README.md#fleet-server-vexserver--vexos-only) and [Fleet Agent](modules/README.md#fleet-agent-vexagent--vexos-only).
 
 `just test-vm` runs a NixOS VM test of the cache path: the server signs and serves, the agent's machine substitutes from it, and a client that doesn't trust the key is refused.
 

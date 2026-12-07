@@ -13,6 +13,7 @@ cli/
     ├── fleet/          # a fleet repo's hosts/ and users/ data: load, check, edit, publish
     ├── status/         # a machine's report: collected from comin and systemd, signed with its host key
     ├── hub/            # the server's hub: accepts reports, activity feed, the only writer to the repo
+    ├── onboard/        # vex setup and join: keys, age secrets, the probe, a new machine's files, Tailscale keys
     ├── access/         # fleet.json: who may ssh vex@server, and what they may see and change
     ├── fleetview/      # one state per host from reports, builder and repo (status, dashboard)
     └── gitrepo/        # the git operations edits need: commit, push, detect a lost race
@@ -26,6 +27,7 @@ cli/
 | `vex set <target> <module>.<option> <value>` / `vex unset …` | Sets an option (the value is JSON if it parses, else text) or returns it to its default. |
 | `vex list [target]` | Every host and user with its modules; for one target, every module it could have, marked when on. |
 | `vex check [dir]` | Checks every `hosts/*/vex.json` and `users/*/vex.json` of the fleet repo in `dir` (default `.`): file shape (`schema/`), unknown or misplaced modules, platforms, and each module's options against its manifest, with "did you mean" hints. No Nix evaluation, so it takes milliseconds. |
+| `vex setup <address>`, `vex join <address>` | Start a fleet (its GitHub repo, keys, secrets, and the server at `<address>`, installed with nixos-anywhere), then add each machine to it: probed, its files, host key and secrets written by the server (`ssh vex@server machine new`, admins only), installed, and watched until its first report. Code: `cmd/vex/setup.go`, `cmd/vex/join.go`, `internal/onboard` (keys, age encryption to `secrets.nix` recipients, the probe, machine files, Tailscale keys), `internal/hub/machine.go`. |
 | `vex report`, `vex hub`, `vex keys`, `vex serve` | The fleet services the NixOS modules run: a machine's reporter, the server's hub, sshd's key lookup, and the `ssh vex@server` session (see [modules/README.md](../modules/README.md#fleet-server-vexserver--vexos-only)). |
 
 Edits keep the file's key order and layout, and are refused (the file untouched) if they would add a problem `vex check` reports. Removing `agent` from a host is always refused: it is how the machine deploys, so it could never receive the change that turns it back on (to retire a machine, edit its `vex.json` by hand). They only edit by default; `--commit` commits the one file with a one-line message (`✨ feat: add git to desktop`), `--push` also pushes. `--dir=<fleet>` points at a fleet repo elsewhere. The server uses the same edits through `fleet.Publish`, which syncs, edits, commits and pushes, and redoes the edit when someone else pushed first.

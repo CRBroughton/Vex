@@ -5,7 +5,7 @@ Every machine in one repo. The fleet server builds each machine on every push an
 ```
 hosts/<machine>/vex.json      what the machine runs (modules and their options)
 hosts/<machine>/disk.nix      disk layout the install partitions (disko)
-hosts/<machine>/hardware.nix  written by `just install`
+hosts/<machine>/hardware.nix  written by the install
 hosts/<machine>/extra.nix     hand-written Nix: bootloader, network, secrets, anything else
 hosts/<machine>/host-key.pub  the machine's SSH host key (public half)
 users/<name>/vex.json         your defaults (Home Manager modules), on every machine you're on;
@@ -14,7 +14,11 @@ users/<name>/common.nix       your system account
 secrets/admins.nix            your SSH public key(s): admins can decrypt everything
 secrets/secrets.nix           who can decrypt what; worked out from hosts/, no editing needed
 secrets/hosts/<machine>.age   the machine's private host key, for admins only
-secrets/*.age                 the cache signing key, the Tailscale auth key
+secrets/hosts/<machine>-tailscale.age  that machine's own single-use Tailscale key
+secrets/*.age                 the cache signing key, the builder's deploy key, the Tailscale
+                              OAuth client (tailscale-oauth) or a shared auth key (tailscale-key)
+secrets/cache-key.pub         the cache's public key, copied into each new machine
+fleet.json                    who may use ssh vex@server, and what they may see and change
 ```
 
 ## Host keys
@@ -22,6 +26,15 @@ secrets/*.age                 the cache signing key, the Tailscale auth key
 Secrets are encrypted to each machine's SSH host key, so the key has to exist before the machine does. `just new-host <machine>` generates it once: the public half goes in `hosts/<machine>/host-key.pub` (which makes the machine a recipient of the secrets it needs), the private half is encrypted for admins into `secrets/hosts/<machine>.age`. `just install` decrypts it into a temporary directory, hands it to nixos-anywhere, and deletes it, so the machine can decrypt its secrets on first boot. Reinstalling reuses the same key; nothing needs re-encrypting.
 
 ## Set up
+
+The quick way, from a computer with `vex`, `nix`, `gh` and Tailscale:
+
+```bash
+vex setup <server address>   # this repo, its keys and secrets, the server
+vex join <machine address>   # every machine after
+```
+
+`vex join` goes through the server: it needs you in `fleet.json` with every host (`"hosts": ["*"]`, an admin) and on the tailnet. The server writes the machine's files, host key and secrets and pushes them; your computer installs it. The steps below are the same by hand.
 
 Needs `nix`, `just` and `ssh-keygen` on your machine, and root SSH (by key) to each target running any Linux.
 
