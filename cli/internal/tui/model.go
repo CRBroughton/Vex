@@ -66,6 +66,8 @@ type Model struct {
 	flash    string
 	flashErr bool
 	busy     bool // an edit is on its way to the hub
+	spinning bool // a spinner frame is scheduled
+	frame    int  // the spinner's current frame
 }
 
 type pending struct {
@@ -82,6 +84,8 @@ type prompt struct {
 }
 
 type tickMsg time.Time
+
+type spinMsg struct{}
 
 type editDoneMsg struct {
 	edit fleet.Edit
@@ -105,8 +109,42 @@ func (m Model) tick() tea.Cmd {
 	return tea.Tick(m.deps.Every, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
-// Init starts the refresh timer.
-func (m Model) Init() tea.Cmd { return m.tick() }
+// Init starts the refresh timer, and the spinner if a host is busy.
+func (m Model) Init() tea.Cmd {
+	m, spin := m.spin()
+	return tea.Batch(m.tick(), spin)
+}
+
+// spinFrames animate hosts with work in flight.
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+const spinEvery = 100 * time.Millisecond
+
+// active reports whether a host's state is work in progress.
+func active(s fleetview.State) bool { return s == fleetview.Busy || s == fleetview.Waiting }
+
+// spin schedules the next spinner frame while some host is busy; it stops
+// by itself, so an idle dashboard sends nothing.
+func (m Model) spin() (Model, tea.Cmd) {
+	if m.spinning {
+		return m, nil
+	}
+	for _, h := range m.hosts() {
+		if active(h.State) {
+			m.spinning = true
+			return m, tea.Tick(spinEvery, func(time.Time) tea.Msg { return spinMsg{} })
+		}
+	}
+	return m, nil
+}
+
+// symbol is a host's marker: a spinner while it is busy.
+func (m Model) symbol(s fleetview.State) string {
+	if active(s) {
+		return spinFrames[m.frame%len(spinFrames)]
+	}
+	return s.Symbol()
+}
 
 func (m Model) hosts() []*fleetview.Host {
 	if m.snap.View == nil {
@@ -145,7 +183,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tickMsg:
 		m.snap = m.deps.Load()
-		return m, m.tick()
+		m, spin := m.spin()
+		return m, tea.Batch(m.tick(), spin)
+	case spinMsg:
+		m.spinning = false
+		m.frame++
+		return m.spin()
 	case editDoneMsg:
 		m.busy = false
 		if msg.err != nil {

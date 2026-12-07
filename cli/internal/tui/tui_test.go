@@ -296,3 +296,35 @@ func TestRequiredPrompt(t *testing.T) {
 		t.Fatal("unclosed quote accepted")
 	}
 }
+
+func TestSpinnerWhileBusy(t *testing.T) {
+	h := newHarness(t, admin)
+	desk := h.m.snap.View.Hosts[1]
+	if _, cmd := h.m.spin(); cmd != nil {
+		t.Fatal("a spinner with no busy host")
+	}
+
+	desk.State, desk.Summary = fleetview.Busy, "switching to 95fd700"
+	var cmd tea.Cmd
+	h.m, cmd = h.update(tickMsg(time.Now()))
+	if cmd == nil || !h.m.spinning {
+		t.Fatal("no spinner for a busy host")
+	}
+	if s := h.screen(t); !strings.Contains(s, spinFrames[0]+" desk") {
+		t.Fatalf("frame 0:\n%s", s)
+	}
+	h.m, cmd = h.update(spinMsg{})
+	if cmd == nil || !strings.Contains(h.screen(t), spinFrames[1]+" desk") {
+		t.Fatal("the spinner did not move")
+	}
+	// A refresh while spinning does not start a second spinner.
+	if m, _ := h.m.spin(); m.spinning != h.m.spinning {
+		t.Fatal("spin restarted")
+	}
+
+	desk.State = fleetview.OK
+	h.m, cmd = h.update(spinMsg{})
+	if cmd != nil || h.m.spinning || !strings.Contains(h.screen(t), "● desk") {
+		t.Fatal("the spinner kept going once the host was done")
+	}
+}

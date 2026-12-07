@@ -155,7 +155,7 @@ func (m Model) hostLines(w, n int) []string {
 	start := max(0, sel-n+1)
 	var out []string
 	for i, h := range hs[start:] {
-		line := stateStyle(h.State).Render(h.State.Symbol()) + " " + fit(h.Name, nameW) + " " + dim.Render(h.Summary)
+		line := stateStyle(h.State).Render(m.symbol(h.State)) + " " + fit(h.Name, nameW) + " " + dim.Render(h.Summary)
 		if start+i == sel {
 			line = inverse.Render(fit(ansi.Strip(line), w))
 		}
@@ -201,7 +201,7 @@ func (m Model) mainBox(w, h int) string {
 
 func (m Model) statusLines(h *fleetview.Host, w int) []string {
 	v := m.snap.View
-	lines := []string{stateStyle(h.State).Render(bold.Render(h.State.Symbol() + " " + h.Summary)), ""}
+	lines := []string{stateStyle(h.State).Render(bold.Render(m.symbol(h.State) + " " + h.Summary)), ""}
 	row := func(label, value string) { lines = append(lines, dim.Render(fit(label, 10))+value) }
 	commit := func(r string) string {
 		if r == "" {
