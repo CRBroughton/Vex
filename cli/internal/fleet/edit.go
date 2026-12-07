@@ -123,7 +123,11 @@ func (e Edit) Apply(f *Fleet, c *catalog.Catalog) (*File, error) {
 	// Work on a copy; swap it in only if the result checks.
 	doc, _ := jsonx.Parse(jsonx.Marshal(file.Doc))
 	edited := &File{Rel: file.Rel, Doc: doc.(*jsonx.Object)}
-	if err := e.change(edited.Doc, c); err != nil {
+	defaults := jsonx.NewObject()
+	if e.Target.Kind == "host" {
+		defaults, _ = f.Defaults(e.Target.Name)
+	}
+	if err := e.change(edited.Doc, c, defaults); err != nil {
 		return nil, err
 	}
 	files[e.Target.Name] = edited
@@ -150,7 +154,10 @@ func problemSet(ps []Problem, rel string) map[string]bool {
 	return out
 }
 
-func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
+// change edits one vex.json. defaults are the personal modules the host's
+// users have (empty for a user target): on a host, turning one of them off
+// writes false, and setting an option of one starts the machine's entry.
+func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog, defaults *jsonx.Object) error {
 	mods := doc.Object("modules")
 	if mods == nil {
 		mods = jsonx.NewObject()
@@ -159,9 +166,6 @@ func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
 	where := e.Target.String()
 	switch e.Op {
 	case "add":
-		if mods.Has(e.Module) {
-			return fmt.Errorf("%s is already on for %s", e.Module, where)
-		}
 		if c.Modules[e.Module] == nil {
 			return unknownModule(e.Module, c, e.Target)
 		}
@@ -169,8 +173,28 @@ func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
 		if opts == nil {
 			opts = jsonx.NewObject()
 		}
-		mods.Set(e.Module, opts)
+		here, _ := mods.Get(e.Module)
+		switch {
+		case here == false: // back to the user's default
+			mods.Delete(e.Module)
+			if opts.Len() > 0 {
+				mods.Set(e.Module, opts)
+			}
+		case here != nil:
+			return fmt.Errorf("%s is already on for %s", e.Module, where)
+		case defaults.Has(e.Module) && Personal(c.Modules[e.Module]):
+			return fmt.Errorf("%s is already on for %s, from its user's defaults; set its options for this machine instead", e.Module, where)
+		default:
+			mods.Set(e.Module, opts)
+		}
 	case "remove":
+		if defaults.Has(e.Module) && Personal(c.Modules[e.Module]) {
+			if here, _ := mods.Get(e.Module); here == false {
+				return fmt.Errorf("%s is already off on %s", e.Module, where)
+			}
+			mods.Set(e.Module, false) // off here; the user keeps it elsewhere
+			break
+		}
 		if e.Module == Lifeline && e.Target.Kind == "host" && mods.Has(e.Module) {
 			return fmt.Errorf("%s is how %s gets its configuration: without it the machine stops deploying and could never receive a change that turns it back on (to retire the machine, remove it by hand in %s)", Lifeline, where, "hosts/"+e.Target.Name+"/vex.json")
 		}
@@ -185,6 +209,13 @@ func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
 			return fmt.Errorf("say which option, e.g. %s.enable", e.Module)
 		}
 		opts := mods.Object(e.Module)
+		if here, _ := mods.Get(e.Module); here == false {
+			return fmt.Errorf("%s is off on %s; turn it back on first", e.Module, where)
+		}
+		if opts == nil && defaults.Has(e.Module) && Personal(c.Modules[e.Module]) {
+			opts = jsonx.NewObject() // the machine's options over the default
+			mods.Set(e.Module, opts)
+		}
 		if opts == nil {
 			return fmt.Errorf("%s is not on for %s; add it first", e.Module, where)
 		}
@@ -210,6 +241,9 @@ func (e Edit) change(doc *jsonx.Object, c *catalog.Catalog) error {
 			return fmt.Errorf("%s.%s is not set", e.Module, strings.Join(e.Path, "."))
 		}
 		prune(opts, e.Path[:len(e.Path)-1])
+		if opts.Len() == 0 && defaults.Has(e.Module) && Personal(c.Modules[e.Module]) {
+			mods.Delete(e.Module) // nothing left over the default
+		}
 	default:
 		return fmt.Errorf("unknown edit %q", e.Op)
 	}
@@ -233,7 +267,7 @@ func prune(o *jsonx.Object, path []string) {
 }
 
 func unknownModule(name string, c *catalog.Catalog, t Target) error {
-	kind := "nixos"
+	kind := "nixos" // a host's list includes personal modules
 	if t.Kind == "user" {
 		kind = "home"
 	}

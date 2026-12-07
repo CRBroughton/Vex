@@ -160,6 +160,23 @@ func runList(args []string, stdout, stderr io.Writer) int {
 
 // printModules lists every module a target could have, marking those on.
 func printModules(cat *catalog.Catalog, f *fleet.Fleet, t fleet.Target, w io.Writer) {
+	if t.Kind == "host" {
+		// ● on this machine, ◇ its user's default, ◆ a default it changes, ○ off.
+		marks := map[fleet.Source]string{fleet.Off: " ", fleet.OnHost: "●", fleet.Default: "◇", fleet.Changed: "◆", fleet.OffHere: "○"}
+		for _, e := range fleet.Machine(f, cat, t.Name) {
+			note := ""
+			switch e.Source {
+			case fleet.Default:
+				note = " (" + e.User + "'s default)"
+			case fleet.Changed:
+				note = " (" + e.User + "'s default, changed here)"
+			case fleet.OffHere:
+				note = " (" + e.User + "'s default, off here)"
+			}
+			fmt.Fprintf(w, "%s %-14s %s%s\n", marks[e.Source], e.Module.Name, e.Module.Description, note)
+		}
+		return
+	}
 	file := f.Hosts[t.Name]
 	kind := "nixos"
 	if t.Kind == "user" {

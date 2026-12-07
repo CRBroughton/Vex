@@ -44,6 +44,8 @@ let
   system' = if host == null then system else host.system;
   stateVersion' = if host == null then stateVersion else host.stateVersion;
   users' = if host == null then users else host.users or [ ];
+  # Users configured as data, who can take the host's personal modules.
+  dataUsers = builtins.filter (user: builtins.pathExists (usersDir + "/${user}/vex.json")) users';
 
   hostModules =
     if host == null then
@@ -56,7 +58,7 @@ let
       # disk.nix: the disko layout nixos-anywhere installs with.
       ++ lib.optional (builtins.pathExists (hostDir + "/disk.nix")) (hostDir + "/disk.nix")
       ++ lib.optional (builtins.pathExists (hostDir + "/extra.nix")) (hostDir + "/extra.nix")
-      ++ data.hostModules where (host.modules or { });
+      ++ data.hostModules where (dataUsers != [ ]) (host.modules or { });
 
   # The system account: users/<name>/common.nix when there is one; a data
   # host falls back to a plain normal user.
@@ -87,7 +89,9 @@ let
       import nixHome
     else if userData != null then
       {
-        imports = data.userModules "users/${user}/vex.json" system' (userData.modules or { });
+        imports = data.userModules "users/${user}/vex.json (with ${where})" system' (
+          data.homeOver where (userData.modules or { }) (if host == null then { } else host.modules or { })
+        );
         home.stateVersion = userData.stateVersion or stateVersion';
       }
     else

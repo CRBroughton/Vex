@@ -58,7 +58,9 @@ func Check(f *Fleet, c *catalog.Catalog) []Problem {
 				add(h.Rel, "users", "user %q has no users/%s/vex.json or default.nix", user, user)
 			}
 		}
-		out = append(out, checkModules(h, "nixos", []string{system}, c)...)
+		defaults, _ := f.Defaults(name)
+		hasUser := len(userSystemsOf(f, h)) > 0
+		out = append(out, checkModules(h, "nixos", []string{system}, c, &machine{defaults, hasUser})...)
 	}
 
 	out = append(out, checkAccess(f, c)...)
@@ -72,12 +74,29 @@ func Check(f *Fleet, c *catalog.Catalog) []Problem {
 		for _, p := range schema.Validate(u.Doc, c.Schemas["user"], "") {
 			out = append(out, Problem{u.Rel, p})
 		}
-		out = append(out, checkModules(u, "home", dedupe(userSystems[name]), c)...)
+		out = append(out, checkModules(u, "home", dedupe(userSystems[name]), c, nil)...)
 	}
 	return out
 }
 
-func checkModules(file *File, kind string, systems []string, c *catalog.Catalog) []Problem {
+// machine is what checking a host's modules needs to know about its users.
+type machine struct {
+	defaults *jsonx.Object // the personal modules its users have by default
+	hasUser  bool          // a user with a users/<name>/vex.json
+}
+
+// userSystemsOf returns the data users of a host.
+func userSystemsOf(f *Fleet, h *File) []string {
+	var out []string
+	for _, u := range HostUsers(h.Doc) {
+		if f.Users[u] != nil {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func checkModules(file *File, kind string, systems []string, c *catalog.Catalog, host *machine) []Problem {
 	var out []Problem
 	add := func(path, format string, args ...any) {
 		out = append(out, Problem{file.Rel, schema.Problem{Path: path, Msg: fmt.Sprintf(format, args...)}})
@@ -103,9 +122,20 @@ func checkModules(file *File, kind string, systems []string, c *catalog.Catalog)
 			add(path, "%q is always on and cannot be listed", name)
 			continue
 		}
-		if kind == "nixos" && !m.NixOS {
-			add(path, "%q is a Home Manager module; list it in users/<name>/vex.json instead", name)
+		opts, _ := mods.Get(name)
+		if kind == "nixos" && !m.NixOS && !host.hasUser {
+			add(path, "%q is a personal (Home Manager) module, and this host has no user with a users/<name>/vex.json to run it for", name)
 			continue
+		}
+		if off, isBool := opts.(bool); isBool {
+			switch {
+			case kind != "nixos" || off: // the host/user schema reports it
+			case !Personal(m):
+				add(path, "false only turns off a user's default on this machine; to turn %q off, remove it", name)
+			case !host.defaults.Has(name):
+				add(path, "false turns off a user's default, but no user of this host has %q in their vex.json", name)
+			}
+			continue // the host/user schema reports the rest
 		}
 		if kind == "home" && !m.Home {
 			add(path, "%q is a NixOS module; list it in hosts/<name>/vex.json instead", name)
@@ -116,11 +146,15 @@ func checkModules(file *File, kind string, systems []string, c *catalog.Catalog)
 				add(path, "%q does not support %s (it runs on %s)", name, system, strings.Join(m.Platforms, ", "))
 			}
 		}
-		opts, _ := mods.Get(name)
-		if _, isObj := opts.(*jsonx.Object); !isObj {
+		obj, isObj := opts.(*jsonx.Object)
+		if !isObj {
 			continue // the host/user schema reports it
 		}
-		for _, p := range schema.Validate(opts, m.Options, path) {
+		if host != nil && Personal(m) && host.defaults.Has(name) {
+			// The machine's options sit over the user's: check what runs.
+			obj = Merge(host.defaults.Object(name), obj)
+		}
+		for _, p := range schema.Validate(obj, m.Options, path) {
 			out = append(out, Problem{file.Rel, p})
 		}
 	}
@@ -131,6 +165,14 @@ func listable(c *catalog.Catalog, kind string) []string {
 	var names []string
 	for _, m := range c.For(kind) {
 		names = append(names, m.Name)
+	}
+	if kind == "nixos" { // a host can list its user's personal modules too
+		for _, m := range c.For("home") {
+			if Personal(m) {
+				names = append(names, m.Name)
+			}
+		}
+		sort.Strings(names)
 	}
 	return names
 }

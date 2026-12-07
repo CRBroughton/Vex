@@ -96,7 +96,7 @@ func TestProblems(t *testing.T) {
 		name, host, user, want string
 	}{
 		{"unknown module with a hint", `"tailscle": {}`, "", `hosts/desk/vex.json: modules.tailscle: unknown module "tailscle" (did you mean "tailscale"?)`},
-		{"home module on a host", `"git": {}`, "", `"git" is a Home Manager module; list it in users/<name>/vex.json instead`},
+		{"false for a system module", `"tailscale": false`, "", `false only turns off a user's default on this machine; to turn "tailscale" off, remove it`},
 		{"always-on module", `"core": {}`, "", `"core" is always on and cannot be listed`},
 		{"unknown option with a hint", `"tailscale": {"authKeyFle": "x"}`, "", `modules.tailscale: unknown option "authKeyFle" (did you mean "authKeyFile"?)`},
 		{"wrong type", `"tailscale": {"authKeyFile": 3}`, "", `modules.tailscale.authKeyFile: must be a string, not 3`},
@@ -106,7 +106,7 @@ func TestProblems(t *testing.T) {
 		{"enum", `"server": {"builder": {"repo": "r", "operation": "reboot"}}`, "", `must be one of "switch", "boot", not "reboot"`},
 		{"required when enabled", `"server": {"builder": {"enable": true}}`, "", `modules.server.builder: missing required "repo"`},
 		{"nix-only option", `"server": {"extraPackages": ["hello"]}`, "", `modules.server.extraPackages: is a package and can only be set from Nix`},
-		{"options not an object", `"tailscale": true`, "", `modules.tailscale: must be an object, not true`},
+		{"options not an object", `"tailscale": true`, "", `modules.tailscale: must be an object or false, not true`},
 		{"nixos module for a user", "", `"tailscale": {}`, `users/ada/vex.json: modules.tailscale: "tailscale" is a NixOS module; list it in hosts/<name>/vex.json instead`},
 		{"platform", "", `"niri": {}`, `users/ada/vex.json: modules.niri: "niri" does not support aarch64-linux (it runs on x86_64-linux)`},
 	}

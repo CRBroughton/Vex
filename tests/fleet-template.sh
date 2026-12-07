@@ -101,3 +101,16 @@ pass "builder publishes built/<host>; agents follow their own built/ branch"
 [ "$(nix eval --json ".#nixosConfigurations.server.config.systemd.services" "${ov[@]}" --apply 's: s ? vex-hub && s ? vex-report' 2>/dev/null)" = true ] ||
   fail "the server does not run the hub and report to it"
 pass "machines report to the hub the server runs"
+
+# A machine adjusts its user's defaults: neovim off on the server only, and
+# a different git email there; the user's file and the desktop are untouched.
+cp hosts/server/vex.json "$tmp/server.json"
+jq '.modules.neovim = false | .modules.git = {"userEmail": "ops@example.com"}' "$tmp/server.json" >hosts/server/vex.json
+"$vex/bin/vex" check . >/dev/null || fail "vex check rejects machine-level personal modules: $("$vex/bin/vex" check . 2>&1)"
+hm() { nix eval --json ".#nixosConfigurations.$1.config.home-manager.users.me.vex" "${ov[@]}" --apply "$2" 2>/dev/null; }
+[ "$(hm server 'v: [v.neovim.enable v.git.userName v.git.userEmail]')" = '[false,"Your Name","ops@example.com"]' ] ||
+  fail "server: want neovim off and the server's git email over the default, got $(hm server 'v: [v.neovim.enable v.git.userName v.git.userEmail]')"
+[ "$(hm desktop 'v: [v.neovim.enable v.git.userEmail]')" = '[true,"you@example.com"]' ] ||
+  fail "desktop lost its user's defaults: $(hm desktop 'v: [v.neovim.enable v.git.userEmail]')"
+cp "$tmp/server.json" hosts/server/vex.json
+pass "a machine turns off and changes its user's defaults for itself only"

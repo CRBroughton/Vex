@@ -74,6 +74,8 @@ func validate(v any, s *jsonx.Object, path string, out *[]Problem) {
 			if alt, ok := alt.(*jsonx.Object); ok {
 				if t, ok := get[string](alt, "type"); ok {
 					types = append(types, t)
+				} else if e, ok := get[[]any](alt, "enum"); ok && len(e) == 1 {
+					types = append(types, strings.TrimSpace(string(jsonx.Marshal(e[0]))))
 				}
 			}
 		}
@@ -280,7 +282,12 @@ func article(t string) string {
 func orList(types []string) string {
 	var named []string
 	for _, t := range types {
-		named = append(named, article(t))
+		switch t {
+		case "true", "false", "null": // a literal, from a one-value enum
+			named = append(named, t)
+		default:
+			named = append(named, article(t))
+		}
 	}
 	return strings.Join(named, " or ")
 }

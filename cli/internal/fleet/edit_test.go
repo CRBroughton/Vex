@@ -91,12 +91,12 @@ func TestRefusedEditsLeaveTheFile(t *testing.T) {
 	}{
 		{Edit{Op: "add", Target: host, Module: "tailscale"}, "tailscale is already on for desk"},
 		{Edit{Op: "add", Target: host, Module: "tailscle"}, `unknown module "tailscle" (did you mean "tailscale"?)`},
-		{Edit{Op: "add", Target: host, Module: "git"}, `"git" is a Home Manager module`},
+		{Edit{Op: "add", Target: host, Module: "git"}, "git is already on for desk, from its user's defaults"},
 		{Edit{Op: "add", Target: Target{"user", "ada"}, Module: "tailscale"}, `"tailscale" is a NixOS module`},
 		{Edit{Op: "remove", Target: host, Module: "tailscle"}, `tailscle is not on for desk (did you mean "tailscale"?)`},
 		{Edit{Op: "set", Target: host, Module: "server", Path: []string{"cache", "port"}, Value: ParseValue("big")}, `must be an integer, not "big"`},
 		{Edit{Op: "set", Target: host, Module: "server", Path: []string{"cache", "prot"}, Value: ParseValue("1")}, `unknown option "prot" (did you mean "port"?)`},
-		{Edit{Op: "set", Target: host, Module: "niri", Path: []string{"enable"}, Value: true}, "niri is not on for desk; add it first"},
+		{Edit{Op: "set", Target: host, Module: "agent", Path: []string{"repo"}, Value: "x"}, "agent is not on for desk; add it first"},
 		{Edit{Op: "set", Target: host, Module: "tailscale", Path: []string{"authKeyFile", "x"}, Value: true}, "tailscale.authKeyFile is not an option group"},
 		{Edit{Op: "unset", Target: host, Module: "server", Path: []string{"builder", "repo"}}, "server.builder.repo is not set"},
 	}

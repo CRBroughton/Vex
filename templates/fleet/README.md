@@ -8,7 +8,8 @@ hosts/<machine>/disk.nix      disk layout the install partitions (disko)
 hosts/<machine>/hardware.nix  written by `just install`
 hosts/<machine>/extra.nix     hand-written Nix: bootloader, network, secrets, anything else
 hosts/<machine>/host-key.pub  the machine's SSH host key (public half)
-users/<name>/vex.json         your Home Manager modules, on every machine you're on
+users/<name>/vex.json         your defaults (Home Manager modules), on every machine you're on;
+                              a machine's vex.json can change them for itself, or turn one off: "neovim": false
 users/<name>/common.nix       your system account
 secrets/admins.nix            your SSH public key(s): admins can decrypt everything
 secrets/secrets.nix           who can decrypt what; worked out from hosts/, no editing needed

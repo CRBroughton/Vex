@@ -169,19 +169,44 @@ func TestNavigateAndTabs(t *testing.T) {
 	}
 }
 
-func TestToggleModule(t *testing.T) {
+// selectModule moves the selection to a module on the Modules tab.
+func (h *harness) selectModule(t *testing.T, name string) {
+	t.Helper()
+	h.m.modSel = 0
+	for i := 0; i < 20; i++ {
+		if row, ok := h.m.selectedModule(); ok && row.entry.Module.Name == name {
+			return
+		}
+		h.press("down")
+	}
+	t.Fatalf("no module %s", name)
+}
+
+func TestModulesOfAMachine(t *testing.T) {
 	h := newHarness(t, admin)
 	h.press("down", "2", "right") // desk, Modules, focus the host
 	s := h.screen(t)
-	for _, want := range []string{"NixOS modules on desk", "● tailscale", `{"authKeyFile": "/run/k"}`, "○ server", "Home modules for ada", "● git"} {
+	for _, want := range []string{
+		"Modules on desk (user ada)",
+		"◇ git", "ada's default",
+		"○ niri", "○ server",
+		"● tailscale", `{"authKeyFile": "/run/k"}`,
+	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q in:\n%s", want, s)
 		}
 	}
-	// The first module row is selected; find which and toggle it.
-	row, _ := h.m.selectedModule()
+	if strings.Contains(s, "Home modules") || strings.Contains(s, "agent") {
+		t.Fatalf("old sections or the agent:\n%s", s)
+	}
+}
+
+func TestToggleOnTheMachine(t *testing.T) {
+	h := newHarness(t, admin)
+	h.press("down", "2", "right")
+	h.selectModule(t, "tailscale")
 	h.press("space")
-	if s := h.screen(t); !strings.Contains(s, "Turn "+row.module.Name) {
+	if s := h.screen(t); !strings.Contains(s, "Turn tailscale off for desk?") {
 		t.Fatalf("no confirmation:\n%s", s)
 	}
 	h.press("n")
@@ -189,13 +214,12 @@ func TestToggleModule(t *testing.T) {
 		t.Fatal("declined, but an edit was sent")
 	}
 	h.press("space", "y")
-	if len(h.edits) != 1 || h.edits[0].Target.Name != "desk" || h.edits[0].Module != row.module.Name {
+	if len(h.edits) != 1 || h.edits[0].Op != "remove" || h.edits[0].Target != (fleet.Target{Kind: "host", Name: "desk"}) {
 		t.Fatalf("edits: %+v", h.edits)
 	}
 	if s := h.screen(t); !strings.Contains(s, "(abcdef1): the server builds it, then desk deploys it") {
 		t.Fatalf("no confirmation of the push:\n%s", s)
 	}
-
 	h.fail = errors.New("hub said no")
 	h.press("space", "y")
 	if s := h.screen(t); !strings.Contains(s, "hub said no") {
@@ -203,25 +227,49 @@ func TestToggleModule(t *testing.T) {
 	}
 }
 
+func TestDefaultsAskWhere(t *testing.T) {
+	h := newHarness(t, admin)
+	h.press("down", "2", "right")
+	h.selectModule(t, "git")
+	h.press("space")
+	if s := h.screen(t); !strings.Contains(s, "Turn git off:  [t] this machine only   [a] all of ada's machines") {
+		t.Fatalf("no choice:\n%s", s)
+	}
+	h.press("esc")
+	if len(h.edits) != 0 || h.m.choose != nil {
+		t.Fatal("cancelled, but an edit was sent")
+	}
+	h.press("space", "t")
+	h.press("space", "a")
+	want := []fleet.Target{{Kind: "host", Name: "desk"}, {Kind: "user", Name: "ada"}}
+	if len(h.edits) != 2 || h.edits[0].Target != want[0] || h.edits[1].Target != want[1] || h.edits[1].Op != "remove" {
+		t.Fatalf("edits: %+v", h.edits)
+	}
+}
+
 func TestSetOption(t *testing.T) {
 	h := newHarness(t, admin)
 	h.press("down", "2", "right")
-	for i := 0; i < 10; i++ { // to tailscale
-		if row, _ := h.m.selectedModule(); row.module.Name == "tailscale" {
-			break
-		}
-		h.press("down")
-	}
+	h.selectModule(t, "tailscale")
 	h.press("e")
-	for _, r := range "authKeyFile=/run/agenix/ts" {
-		h.press(string(r))
-	}
+	h.m.input.text = []rune("authKeyFile=/run/agenix/ts")
 	h.press("enter")
-	if len(h.edits) != 1 {
+	// A default: this machine or all of ada's, then option=value.
+	h.selectModule(t, "git")
+	h.press("e", "a")
+	if s := h.screen(t); !strings.Contains(s, "git on all of ada's machines: option=value") {
+		t.Fatalf("no prompt:\n%s", s)
+	}
+	h.m.input.text = []rune("userEmail=ada@example.com")
+	h.press("enter")
+	if len(h.edits) != 2 {
 		t.Fatalf("edits: %+v", h.edits)
 	}
 	e := h.edits[0]
-	if e.Op != "set" || e.Module != "tailscale" || strings.Join(e.Path, ".") != "authKeyFile" || e.Value != "/run/agenix/ts" {
+	if e.Op != "set" || e.Module != "tailscale" || e.Target.Name != "desk" || strings.Join(e.Path, ".") != "authKeyFile" || e.Value != "/run/agenix/ts" {
+		t.Fatalf("edit: %+v", e)
+	}
+	if e := h.edits[1]; e.Op != "set" || e.Target != (fleet.Target{Kind: "user", Name: "ada"}) || e.Value != "ada@example.com" {
 		t.Fatalf("edit: %+v", e)
 	}
 }
@@ -229,9 +277,16 @@ func TestSetOption(t *testing.T) {
 func TestReadOnlyForOthersHosts(t *testing.T) {
 	sam := &access.Person{Name: "sam", Hosts: []string{"server"}}
 	h := newHarness(t, sam)
-	h.press("down", "2", "right", "space")
-	if s := h.screen(t); !strings.Contains(s, "sam may not change desk") || len(h.edits) != 0 {
-		t.Fatalf("a read-only host was changed:\n%s", s)
+	h.press("down", "2", "right")
+	h.selectModule(t, "tailscale")
+	h.press("space")
+	if s := h.screen(t); !strings.Contains(s, "sam may not change desk") {
+		t.Fatalf("a read-only host was offered:\n%s", s)
+	}
+	h.selectModule(t, "git")
+	h.press("space", "a")
+	if len(h.edits) != 0 {
+		t.Fatalf("a read-only user was changed: %+v", h.edits)
 	}
 }
 
@@ -243,30 +298,14 @@ func TestSmallTerminal(t *testing.T) {
 	}
 }
 
-func TestAgentIsNotListed(t *testing.T) {
-	h := newHarness(t, admin)
-	h.press("down", "2")
-	if s := h.screen(t); strings.Contains(s, "agent") {
-		t.Fatalf("the agent is listed:\n%s", s)
-	}
-}
-
 func TestTurningOnAsksForRequiredOptions(t *testing.T) {
 	h := newHarness(t, admin)
 	h.m.snap.Catalog.Modules["niri"].Options.Set("required", []any{"output", "scale"})
 	h.press("down", "2", "right")
-	for i := 0; i < 10; i++ {
-		if row, _ := h.m.selectedModule(); row.module.Name == "niri" {
-			break
-		}
-		h.press("down")
-	}
+	h.selectModule(t, "niri")
 	h.press("space")
-	if s := h.screen(t); !strings.Contains(s, "niri on user ada needs output= scale=") || h.m.confirm != nil {
+	if s := h.screen(t); !strings.Contains(s, "niri on desk needs output= scale=") || h.m.confirm != nil {
 		t.Fatalf("no prompt for the required options:\n%s", s)
-	}
-	for _, k := range []string{"esc", "space"} {
-		h.press(k)
 	}
 	h.m.input.text = []rune(`output="DP 1" scale=2`)
 	h.press("enter")
@@ -275,14 +314,13 @@ func TestTurningOnAsksForRequiredOptions(t *testing.T) {
 	}
 	e := h.edits[0]
 	opts, _ := e.Value.(*jsonx.Object)
-	if e.Op != "add" || e.Module != "niri" || e.Target.Kind != "user" || opts == nil || opts.String("output") != "DP 1" {
+	if e.Op != "add" || e.Module != "niri" || e.Target != (fleet.Target{Kind: "host", Name: "desk"}) || opts == nil || opts.String("output") != "DP 1" {
 		t.Fatalf("edit: %+v %s", e, compact(e.Value))
 	}
 	if v, _ := opts.Get("scale"); fmt.Sprint(v) != "2" {
 		t.Fatalf("scale: %v", v)
 	}
 }
-
 func TestRequiredPrompt(t *testing.T) {
 	h := newHarness(t, admin)
 	if got := required(h.m.snap.Catalog.Modules["agent"]); len(got) != 1 || got[0] != "repo" {

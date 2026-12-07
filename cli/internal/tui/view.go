@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/CRBroughton/vex/cli/internal/catalog"
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/jsonx"
@@ -328,58 +327,43 @@ func uptime(s int64) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// moduleRow is one line of the modules tab: a section header or a module.
+// moduleRow is one line of the modules tab: the header or a module.
 type moduleRow struct {
 	header bool
 	title  string
-	target fleet.Target
-	module *catalog.Module
-	on     bool
-	opts   string
+	host   string
+	entry  fleet.Entry
 }
 
-// moduleRows lists every module the selected host (NixOS) and each of its
-// users (Home Manager) could have, marking those that are on.
+func (r moduleRow) hostTarget() fleet.Target { return fleet.Target{Kind: "host", Name: r.host} }
+func (r moduleRow) userTarget() fleet.Target { return fleet.Target{Kind: "user", Name: r.entry.User} }
+
+// fromDefault reports a module the machine has through its user's defaults.
+func (r moduleRow) fromDefault() bool {
+	return r.entry.Source == fleet.Default || r.entry.Source == fleet.Changed
+}
+
+// moduleRows lists every module the selected machine could have, from
+// fleet.Machine: its own, and its user's defaults.
 func (m Model) moduleRows() []moduleRow {
 	h := m.selected()
 	f, cat := m.snap.Fleet, m.snap.Catalog
 	if h == nil || f == nil || cat == nil || f.Hosts[h.Name] == nil || f.Hosts[h.Name].Doc == nil {
 		return nil
 	}
-	hostDoc := f.Hosts[h.Name].Doc
-	system := hostDoc.String("system")
-	section := func(title string, t fleet.Target, file *fleet.File, kind string) []moduleRow {
-		rows := []moduleRow{{header: true, title: title}}
-		var mods *jsonx.Object
-		if file != nil && file.Doc != nil {
-			mods = file.Doc.Object("modules")
-		}
-		for _, mod := range cat.For(kind) {
-			if system != "" && !mod.Supports(system) {
-				continue
-			}
-			if kind == "nixos" && mod.Name == fleet.Lifeline {
-				continue // how the host gets its configuration, not a switch
-			}
-			r := moduleRow{target: t, module: mod}
-			if mods != nil {
-				if o, ok := mods.Get(mod.Name); ok {
-					r.on = true
-					if obj, _ := o.(*jsonx.Object); obj != nil && obj.Len() > 0 {
-						r.opts = compact(o)
-					}
-				}
-			}
-			rows = append(rows, r)
-		}
-		return rows
-	}
-	rows := section("NixOS modules on "+h.Name, fleet.Target{Kind: "host", Name: h.Name}, f.Hosts[h.Name], "nixos")
-	for _, u := range fleet.HostUsers(hostDoc) {
+	title := "Modules on " + h.Name
+	var users []string
+	for _, u := range fleet.HostUsers(f.Hosts[h.Name].Doc) {
 		if f.Users[u] != nil {
-			rows = append(rows, moduleRow{header: true})
-			rows = append(rows, section("Home modules for "+u+" (on every host they use)", fleet.Target{Kind: "user", Name: u}, f.Users[u], "home")...)
+			users = append(users, u)
 		}
+	}
+	if len(users) > 0 {
+		title += " (user " + strings.Join(users, ", ") + ")"
+	}
+	rows := []moduleRow{{header: true, title: title}}
+	for _, e := range fleet.Machine(f, cat, h.Name) {
+		rows = append(rows, moduleRow{host: h.Name, entry: e})
 	}
 	return rows
 }
@@ -400,6 +384,21 @@ func (m Model) selectedModule() (moduleRow, bool) {
 	return moduleRow{}, false
 }
 
+// moduleMark is a module's marker and the words after its options.
+func moduleMark(e fleet.Entry) (mark, note string) {
+	switch e.Source {
+	case fleet.OnHost:
+		return green.Render("●"), ""
+	case fleet.Default:
+		return green.Render("◇"), e.User + "'s default"
+	case fleet.Changed:
+		return green.Render("◆"), e.User + "'s default, changed here"
+	case fleet.OffHere:
+		return yellow.Render("○"), "off here; " + e.User + "'s default"
+	}
+	return dim.Render("○"), ""
+}
+
 func (m Model) moduleLines(w, n int) []string {
 	rows := m.moduleRows()
 	if rows == nil {
@@ -411,38 +410,38 @@ func (m Model) moduleLines(w, n int) []string {
 	}
 	nameW := 4
 	for _, r := range rows {
-		if r.module != nil {
-			nameW = max(nameW, len(r.module.Name))
+		if r.entry.Module != nil {
+			nameW = max(nameW, len(r.entry.Module.Name))
 		}
 	}
 	var out []string
 	for i, r := range rows {
-		switch {
-		case r.header && r.title == "":
-			out = append(out, "")
-		case r.header:
-			out = append(out, bold.Render(r.title))
-		default:
-			mark := dim.Render("○")
-			if r.on {
-				mark = green.Render("●")
-			}
-			detail := dim.Render(r.module.Description)
-			if r.opts != "" {
-				detail = cyan.Render(r.opts) + "  " + detail
-			}
-			line := " " + mark + " " + fit(r.module.Name, nameW) + "  " + detail
-			if i == sel && m.focus == focusMain {
-				line = inverse.Render(fit(ansi.Strip(line), w))
-			}
-			if m.deps.Person.CanEdit(r.target) != nil {
-				line = dim.Render(ansi.Strip(line))
-			}
-			out = append(out, line)
+		if r.header {
+			out = append(out, bold.Render(r.title), "")
+			continue
 		}
+		e := r.entry
+		mark, note := moduleMark(e)
+		detail := e.Module.Description
+		if note != "" {
+			detail = note + " · " + detail
+		}
+		line := " " + mark + " " + fit(e.Module.Name, nameW) + "  "
+		if e.Here != nil && e.Here.Len() > 0 { // what this machine sets
+			line += cyan.Render(compact(e.Here)) + "  "
+		}
+		line += dim.Render(detail)
+		if i == sel && m.focus == focusMain {
+			line = inverse.Render(fit(ansi.Strip(line), w))
+		}
+		p := m.deps.Person
+		if p.CanEdit(r.hostTarget()) != nil && (!r.fromDefault() || p.CanEdit(r.userTarget()) != nil) {
+			line = dim.Render(ansi.Strip(line))
+		}
+		out = append(out, line)
 	}
 	// Keep the selection on screen.
-	if start := sel - n + 2; start > 0 && start < len(out) {
+	if start := sel - n + 3; start > 0 && start < len(out) {
 		out = out[start:]
 	}
 	return out
@@ -533,6 +532,8 @@ func (m Model) footer() string {
 		return bold.Render(m.input.label) + string(m.input.text) + inverse.Render(" ")
 	case m.confirm != nil:
 		return yellow.Render(bold.Render(m.confirm.question)) + "  " + dim.Render("y / n")
+	case m.choose != nil:
+		return yellow.Render(bold.Render(m.choose.question)) + "  [t] this machine only   [a] all of " + m.choose.all.Name + "'s machines   " + dim.Render("[esc] cancel")
 	case m.flash != "":
 		if m.flashErr {
 			return red.Render(m.flash)
@@ -556,6 +557,8 @@ func helpLines() []string {
 		"  [ ]  1-4      Status, Modules, Log, History",
 		"  space         turn the selected module on or off (asks first)",
 		"  e             set an option of the selected module: option=value",
+		"                ● this machine  ◇ its user's default  ◆ a default changed here  ○ off",
+		"                a default asks: [t] this machine only or [a] all of that user's",
 		"                (empty value: back to the default)",
 		"  pgup pgdn     scroll further",
 		"  r             refresh now (it refreshes every 2 seconds)",

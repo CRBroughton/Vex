@@ -60,6 +60,7 @@ type Model struct {
 	scroll int // lines scrolled up from the bottom (log, activity)
 
 	confirm *pending // a yes/no question
+	choose  *choice  // this machine, or all of its user's?
 	input   *prompt  // a one-line answer
 	help    bool
 
@@ -73,6 +74,16 @@ type Model struct {
 type pending struct {
 	question string
 	edit     fleet.Edit
+}
+
+// choice asks where a change to one of a user's defaults goes: this machine
+// (here) or the user's own file (all), then sends edit there, or for set
+// asks for option=value first.
+type choice struct {
+	question  string
+	here, all fleet.Target
+	edit      fleet.Edit
+	set       bool
 }
 
 type prompt struct {
@@ -216,6 +227,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.input != nil {
 		return m.inputKey(k)
 	}
+	if m.choose != nil {
+		return m.chooseKey(key)
+	}
 	if m.confirm != nil {
 		switch key {
 		case "y", "Y", "enter":
@@ -304,57 +318,119 @@ func (m *Model) move(d int) {
 	}
 }
 
-// toggle asks to turn the selected module on or off.
+// toggle asks to turn the selected module on or off: on this machine, or,
+// for one of its user's defaults, here or on all their machines.
 func (m Model) toggle(key string) (tea.Model, tea.Cmd) {
 	row, ok := m.selectedModule()
 	if !ok {
 		return m, nil
 	}
-	if err := m.deps.Person.CanEdit(row.target); err != nil {
+	e, here := row.entry, row.hostTarget()
+	name := e.Module.Name
+	on := e.Source == fleet.OnHost || row.fromDefault()
+	if (on && key == "a") || (!on && key == "d") {
+		return m, nil
+	}
+	if row.fromDefault() {
+		m.choose = &choice{
+			question: fmt.Sprintf("Turn %s off:", name),
+			here:     here, all: row.userTarget(),
+			edit: fleet.Edit{Op: "remove", Module: name},
+		}
+		return m, nil
+	}
+	if err := m.deps.Person.CanEdit(here); err != nil {
 		m.flash, m.flashErr = err.Error(), true
 		return m, nil
 	}
 	switch {
-	case row.on && key != "a":
+	case e.Source == fleet.OnHost:
 		m.confirm = &pending{
-			question: fmt.Sprintf("Turn %s off for %s?", row.module.Name, row.target),
-			edit:     fleet.Edit{Op: "remove", Target: row.target, Module: row.module.Name},
+			question: fmt.Sprintf("Turn %s off for %s?", name, row.host),
+			edit:     fleet.Edit{Op: "remove", Target: here, Module: name},
 		}
-	case !row.on && key != "d" && len(required(row.module)) > 0:
-		need := required(row.module)
+	case e.Source == fleet.OffHere:
+		m.confirm = &pending{
+			question: fmt.Sprintf("Turn %s back on for %s (%s's default)?", name, row.host, e.User),
+			edit:     fleet.Edit{Op: "add", Target: here, Module: name},
+		}
+	case len(required(e.Module)) > 0:
+		need := required(e.Module)
 		m.input = &prompt{
-			label:  fmt.Sprintf("%s on %s needs ", row.module.Name, row.target),
+			label:  fmt.Sprintf("%s on %s needs ", name, row.host),
 			text:   []rune(strings.Join(need, "= ") + "="),
-			target: row.target, module: row.module.Name, add: true,
+			target: here, module: name, add: true,
 		}
-	case !row.on && key != "d":
+	default:
 		m.confirm = &pending{
-			question: fmt.Sprintf("Turn %s on for %s?", row.module.Name, row.target),
-			edit:     fleet.Edit{Op: "add", Target: row.target, Module: row.module.Name},
+			question: fmt.Sprintf("Turn %s on for %s?", name, row.host),
+			edit:     fleet.Edit{Op: "add", Target: here, Module: name},
 		}
 	}
 	return m, nil
 }
 
-// editOption asks for option=value for the selected module.
+// editOption asks for option=value for the selected module; for one of the
+// user's defaults, first whether for this machine or all of theirs.
 func (m Model) editOption() (tea.Model, tea.Cmd) {
 	row, ok := m.selectedModule()
 	if !ok {
 		return m, nil
 	}
-	if err := m.deps.Person.CanEdit(row.target); err != nil {
+	name := row.entry.Module.Name
+	switch {
+	case row.fromDefault():
+		m.choose = &choice{
+			question: fmt.Sprintf("Set an option of %s:", name),
+			here:     row.hostTarget(), all: row.userTarget(),
+			set: true, edit: fleet.Edit{Module: name},
+		}
+		return m, nil
+	case row.entry.Source != fleet.OnHost:
+		m.flash, m.flashErr = fmt.Sprintf("turn %s on first (space)", name), true
+		return m, nil
+	}
+	return m.askOption(row.hostTarget(), name)
+}
+
+func (m Model) askOption(t fleet.Target, module string) (tea.Model, tea.Cmd) {
+	if err := m.deps.Person.CanEdit(t); err != nil {
 		m.flash, m.flashErr = err.Error(), true
 		return m, nil
 	}
-	if !row.on {
-		m.flash, m.flashErr = fmt.Sprintf("turn %s on first (space)", row.module.Name), true
+	where := t.Name
+	if t.Kind == "user" {
+		where = "all of " + t.Name + "'s machines"
+	}
+	m.input = &prompt{label: fmt.Sprintf("%s on %s: option=value ", module, where), target: t, module: module}
+	return m, nil
+}
+
+func (m Model) chooseKey(key string) (tea.Model, tea.Cmd) {
+	c := m.choose
+	var t fleet.Target
+	switch key {
+	case "t":
+		t = c.here
+	case "a":
+		t = c.all
+	case "esc", "n", "q":
+		m.choose, m.flash, m.flashErr = nil, "cancelled", false
+		return m, nil
+	default:
 		return m, nil
 	}
-	m.input = &prompt{
-		label:  fmt.Sprintf("%s on %s: option=value ", row.module.Name, row.target),
-		target: row.target, module: row.module.Name,
+	m.choose = nil
+	if c.set {
+		return m.askOption(t, c.edit.Module)
 	}
-	return m, nil
+	if err := m.deps.Person.CanEdit(t); err != nil {
+		m.flash, m.flashErr = err.Error(), true
+		return m, nil
+	}
+	e := c.edit
+	e.Target = t
+	return m.send(e)
 }
 
 func (m Model) inputKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {

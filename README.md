@@ -172,7 +172,7 @@ hosts/desktop/
 ├── hardware.nix  # from nixos-generate-config
 └── extra.nix     # optional hand-written Nix (e.g. the bootloader); never touched by tools
 users/craig/
-└── vex.json      # the user's Home Manager modules, on every host they're on
+└── vex.json      # the user's defaults: Home Manager modules on every host they're on
 ```
 
 ```json
@@ -207,7 +207,12 @@ homeConfigurations.craig = vex.lib.mkUser { inherit self; user = "craig"; system
 ```
 
 - **`modules`** maps a module name (a directory under [`modules/`](modules/README.md)) to its options. Listing a module turns it on; options left out take the module's defaults. The options each module accepts are in its `manifest.json`.
-- NixOS modules go in the host file, Home Manager modules in the user file. A module with both halves (e.g. `desktop`) listed in a host file is turned on for every user on that host; per-user options for it go in the user file.
+- NixOS modules go in the host file. Home Manager modules go in the user file as that person's defaults, on every machine they use, and a host file can list them too, for its users on that machine only: its options merge over the user's, and `false` turns a default off there. A module with both halves (e.g. `desktop`) listed in a host file is turned on for every user on that host; per-user options for it go in the user file.
+
+```json
+// hosts/server/vex.json: craig's defaults, minus neovim, with a work git email
+"modules": { "server": {}, "neovim": false, "git": { "userEmail": "ops@example.com" } }
+```
 - Optional modules (`ai`, `server`, `agent`, `media`) are imported when listed; no `externalModules` needed.
 - A user without `users/<name>/common.nix` gets a plain normal account. For standalone `mkUser`, the user file may also set `username`, `homeDirectory` and `stateVersion`.
 - `users/<name>/default.nix` still wins over `users/<name>/vex.json` when both exist.
