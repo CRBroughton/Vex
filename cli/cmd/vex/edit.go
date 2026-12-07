@@ -161,8 +161,8 @@ func runList(args []string, stdout, stderr io.Writer) int {
 // printModules lists every module a target could have, marking those on.
 func printModules(cat *catalog.Catalog, f *fleet.Fleet, t fleet.Target, w io.Writer) {
 	if t.Kind == "host" {
-		// ● on this machine, ◇ its user's default, ◆ a default it changes, ○ off.
-		marks := map[fleet.Source]string{fleet.Off: " ", fleet.OnHost: "●", fleet.Default: "◇", fleet.Changed: "◆", fleet.OffHere: "○"}
+		// ● on this machine, ★ its user's default, ✦ a default it changes, ○ off.
+		marks := map[fleet.Source]string{fleet.Off: " ", fleet.OnHost: "●", fleet.Default: "★", fleet.Changed: "✦", fleet.OffHere: "○"}
 		for _, e := range fleet.Machine(f, cat, t.Name) {
 			note := ""
 			switch e.Source {

@@ -400,9 +400,9 @@ func moduleMark(e fleet.Entry) (mark, note string) {
 	case fleet.OnHost:
 		return green.Render("●"), ""
 	case fleet.Default:
-		return green.Render("◇"), e.User + "'s default"
+		return green.Render("★"), e.User + "'s default"
 	case fleet.Changed:
-		return green.Render("◆"), e.User + "'s default, changed here"
+		return green.Render("✦"), e.User + "'s default, changed here"
 	case fleet.OffHere:
 		return yellow.Render("○"), "off here; " + e.User + "'s default"
 	}
@@ -552,7 +552,7 @@ func (m Model) footer() string {
 	}
 	keys := "←→ panels  ↑↓ move  [ ] tabs  r refresh  ? help  q quit"
 	if m.tab == tabModules {
-		keys = m.moduleKeys() + "  ·  ● this machine  ◇ user's default  ◆ changed here  ○ off  ·  ? help"
+		keys = m.moduleKeys() + "  ·  ● this machine  ★ user's default  ✦ changed here  ○ off  ·  ? help"
 	}
 	return dim.Render(fit(keys, m.w))
 }
@@ -567,7 +567,7 @@ func helpLines() []string {
 		"  [ ]  1-4      Status, Modules, Log, History",
 		"  space         turn the selected module on or off (asks first)",
 		"  e             set an option of the selected module: option=value",
-		"                ● this machine  ◇ its user's default  ◆ a default changed here  ○ off",
+		"                ● this machine  ★ its user's default  ✦ a default changed here  ○ off",
 		"                a default, or a personal module turned on, asks:",
 		"                [t] this machine only or [a] all of that user's machines",
 		"                (empty value: back to the default)",

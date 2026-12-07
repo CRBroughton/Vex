@@ -188,7 +188,7 @@ func TestModulesOfAMachine(t *testing.T) {
 	s := h.screen(t)
 	for _, want := range []string{
 		"Modules on desk (user ada)",
-		"◇ git", "ada's default",
+		"★ git", "ada's default",
 		"○ niri", "○ server",
 		"● tailscale", `{"authKeyFile": "/run/k"}`,
 	} {
@@ -380,7 +380,7 @@ func TestModulesFooterFollowsTheSelection(t *testing.T) {
 		"server":    "space on",
 	} {
 		h.selectModule(t, name)
-		if s := h.screen(t); !strings.Contains(s, want) || !strings.Contains(s, "◇ user's default") {
+		if s := h.screen(t); !strings.Contains(s, want) || !strings.Contains(s, "★ user's default") {
 			t.Errorf("%s: footer missing %q:\n%s", name, want, s[strings.LastIndex(s, "\n"):])
 		}
 	}
