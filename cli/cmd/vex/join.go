@@ -83,6 +83,7 @@ type asker struct {
 	out   io.Writer
 	tty   bool
 	given map[string]string // answers given as flags: never asked
+	term  *os.File          // the terminal, for arrow-key lists; nil: plain prompts
 }
 
 func (a asker) ask(flag, question, def string) (string, error) {
@@ -111,24 +112,37 @@ func (a asker) ask(flag, question, def string) (string, error) {
 	return line, nil
 }
 
-func (a asker) choose(flag, question string, options []string, def string) (string, error) {
-	if a.tty {
-		fmt.Fprintf(a.out, "  %s\n", strings.Join(options, " · "))
+func (a asker) choose(flag, question string, opts []option, def string) (string, error) {
+	names := values(opts)
+	valid := func(v string) bool {
+		for _, n := range names {
+			if v == n {
+				return true
+			}
+		}
+		return false
+	}
+	if v, ok := a.given[flag]; ok && v != "" {
+		if !valid(v) {
+			return "", fmt.Errorf("--%s: %q is not one of %s", flag, v, strings.Join(names, ", "))
+		}
+		return v, nil
+	}
+	if a.term != nil {
+		return runPick(a.term, a.out, question, opts, def)
 	}
 	for {
 		v, err := a.ask(flag, question, def)
 		if err != nil {
 			return "", err
 		}
-		for _, o := range options {
-			if v == o {
-				return v, nil
-			}
+		if valid(v) {
+			return v, nil
 		}
 		if !a.tty {
-			return "", fmt.Errorf("--%s: %q is not one of %s", flag, v, strings.Join(options, ", "))
+			return "", fmt.Errorf("--%s: %q is not one of %s", flag, v, strings.Join(names, ", "))
 		}
-		fmt.Fprintf(a.out, "  one of: %s\n", strings.Join(options, ", "))
+		fmt.Fprintf(a.out, "  one of: %s\n", strings.Join(names, ", "))
 	}
 }
 
@@ -256,7 +270,7 @@ func (j joiner) join() error {
 	if p.Battery {
 		defKind = "laptop"
 	}
-	kind, err := j.ask.choose("kind", "What is it", []string{"laptop", "desktop", "server", "none"}, flagOr(j.flags, "kind", defKind))
+	kind, err := j.ask.choose("kind", "What is it", kindOptions, flagOr(j.flags, "kind", defKind))
 	if err != nil {
 		return err
 	}
@@ -265,7 +279,7 @@ func (j joiner) join() error {
 	if len(devs) == 1 {
 		defDisk = devs[0]
 	}
-	req.Disk, err = j.ask.choose("disk", "Install to", devs, flagOr(j.flags, "disk", defDisk))
+	req.Disk, err = j.ask.choose("disk", "Install to", diskOptions(p), flagOr(j.flags, "disk", defDisk))
 	if err != nil {
 		return err
 	}
@@ -274,15 +288,8 @@ func (j joiner) join() error {
 		return errors.New("--keep takes over a machine that already runs NixOS; this one does not")
 	}
 	if !keep {
-		fmt.Fprintf(j.out, "\n  This WIPES %s on %s and installs NixOS.\n", req.Disk, j.target)
-		confirm := j.flags["wipe"]
-		if confirm == "" {
-			if confirm, err = j.ask.ask("wipe", "Type the machine's name to go on:", ""); err != nil {
-				return err
-			}
-		}
-		if confirm != name {
-			return errors.New("not confirmed; nothing was changed")
+		if err := confirmWipe(j.ask, j.out, j.flags, name, req.Disk, j.target, p); err != nil {
+			return err
 		}
 	}
 
@@ -535,4 +542,55 @@ func hostForURL(addr string) string {
 		return "[" + addr + "]"
 	}
 	return addr
+}
+
+func newAsker(stdin io.Reader, stdout io.Writer, flags map[string]string) asker {
+	a := asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin), given: flags}
+	if f, ok := stdin.(*os.File); ok && a.tty {
+		a.term = f
+	}
+	return a
+}
+
+var kindOptions = []option{
+	{"laptop", "a desktop to work on, for a machine with a battery"},
+	{"desktop", "a desktop to work on"},
+	{"server", "no desktop: services, reached over the network"},
+	{"none", "only what every fleet machine runs; add modules later"},
+}
+
+// diskOptions lists the machine's disks, saying what is on each.
+func diskOptions(p onboard.Probe) []option {
+	var out []option
+	for _, d := range p.Disks {
+		what := "empty"
+		if d.Partitions > 0 {
+			what = fmt.Sprintf("%d partitions, all erased", d.Partitions)
+		}
+		out = append(out, option{d.Device, d.Size() + " · " + what})
+	}
+	return out
+}
+
+// confirmWipe asks for the machine's name before a disk is erased.
+func confirmWipe(a asker, out io.Writer, flags map[string]string, name, disk, target string, p onboard.Probe) error {
+	size := ""
+	for _, d := range p.Disks {
+		if d.Device == disk {
+			size = " (" + d.Size() + ")"
+		}
+	}
+	host := target[strings.Index(target, "@")+1:]
+	fmt.Fprintf(out, "\n  \u26a0 This erases everything on %s%s on %s\n    and installs NixOS on it as %s.\n", disk, size, host, name)
+	confirm := flags["wipe"]
+	if confirm == "" {
+		var err error
+		if confirm, err = a.ask("wipe", "Type "+name+" to go ahead (anything else stops):", ""); err != nil {
+			return err
+		}
+	}
+	if confirm != name {
+		return errors.New("stopped; nothing was changed")
+	}
+	return nil
 }

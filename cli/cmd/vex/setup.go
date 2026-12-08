@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -60,7 +59,7 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	s := setuper{
 		joiner: joiner{
 			run:      execRunner{out: stdout},
-			ask:      asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin), given: flags},
+			ask:      newAsker(stdin, stdout, flags),
 			out:      stdout,
 			target:   target,
 			identity: flagOr(flags, "identity", filepath.Join(os.Getenv("HOME"), ".ssh", "id_ed25519")),
@@ -133,7 +132,7 @@ func (s *setuper) setup() error {
 	if len(devs) == 1 {
 		defDisk = devs[0]
 	}
-	disk, err := s.ask.choose("disk", "Install to", devs, flagOr(s.flags, "disk", defDisk))
+	disk, err := s.ask.choose("disk", "Install to", diskOptions(p), flagOr(s.flags, "disk", defDisk))
 	if err != nil {
 		return err
 	}
@@ -165,15 +164,8 @@ func (s *setuper) setup() error {
 	}
 
 	if !keep {
-		fmt.Fprintf(s.out, "\n  This WIPES %s on %s and installs NixOS.\n", disk, s.target)
-		confirm := s.flags["wipe"]
-		if confirm == "" {
-			if confirm, err = s.ask.ask("wipe", "Type the server's name to go on:", ""); err != nil {
-				return err
-			}
-		}
-		if confirm != name {
-			return errors.New("not confirmed; nothing was changed")
+		if err := confirmWipe(s.ask, s.out, s.flags, name, disk, s.target, p); err != nil {
+			return err
 		}
 	}
 

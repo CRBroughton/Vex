@@ -129,7 +129,7 @@ func TestJoinAsks(t *testing.T) {
 	if f.hardware != "{ hardware }" {
 		t.Fatalf("hardware.nix sent: %q", f.hardware)
 	}
-	for _, want := range []string{"Ubuntu 24.04", "512 GB", "WIPES /dev/nvme0n1", "single-use key for laptop", "is up to date and reporting"} {
+	for _, want := range []string{"Ubuntu 24.04", "512 GB", "erases everything on /dev/nvme0n1 (512 GB) on 10.0.0.9", "Type laptop to go ahead", "single-use key for laptop", "is up to date and reporting"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -161,7 +161,7 @@ func TestJoinStops(t *testing.T) {
 		{"not admin", "", nil, func(f *fakeJoin) { f.whoami = "sam; may change hosts client\n" }, "needs an admin"},
 		{"no name flag", "", nil, nil, "--name is needed"},
 		{"bad name", "Laptop!\n", nil, nil, "lowercase letters"},
-		{"wipe not confirmed", "laptop\ncraig\n\n\nno\n", nil, nil, "not confirmed"},
+		{"wipe not confirmed", "laptop\ncraig\n\n\nno\n", nil, nil, "stopped; nothing was changed"},
 		{"keep needs nixos", "laptop\ncraig\n\n\n", map[string]string{"keep": ""}, nil, "already runs NixOS"},
 		{"server refuses", "laptop\ncraig\n\n\nlaptop\n", nil, func(f *fakeJoin) { f.refuse = "hosts/laptop already exists" }, "hosts/laptop already exists"},
 	}
