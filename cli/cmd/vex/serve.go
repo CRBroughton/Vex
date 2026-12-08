@@ -538,7 +538,9 @@ func serveUpdates(cfg serveConfig, p *access.Person, args []string, stdout, stde
 				for _, name := range names {
 					h := pv.Hosts[name]
 					line := fmt.Sprintf("  %-12s %s", name, h.Result)
-					if h.Result == "built" && !h.New {
+					if h.Result == "built" && !h.New && h.Packages == 0 && h.SizeDelta == 0 {
+						line += ", no change"
+					} else if h.Result == "built" && !h.New {
 						line += fmt.Sprintf(", %d packages change", h.Packages)
 						if h.Reboot {
 							line += ", needs a reboot"
