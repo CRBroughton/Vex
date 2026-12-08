@@ -12,6 +12,10 @@
 #   VEX_PUBLISH    non-empty: after building a host, push the commit to built/<host> (optional)
 #   VEX_RETRY_FILE build again even if the branch has not moved, when this file exists;
 #                  the builder removes it (optional; the hub's retry writes it)
+#   VEX_PREVIEW_FILE holds a commit to build every host at without publishing
+#                  anything: a fleet update waiting for an OK. The result, with
+#                  what changes on each host, goes to VEX_STATE_DIR/preview.json
+#                  and the file is removed (optional; the hub writes it)
 #
 # pins.json at the branch's head holds machines at a commit of their own
 # (hold, rollback): {"<host>": {"rev": "<commit>", ...}}. Such a machine is
@@ -93,6 +97,85 @@ publish() {
   echo "$commit"
 }
 
+# preview REV: builds every host at REV, a commit of the vex/update branch,
+# publishing nothing, and writes preview.json: per host the result, what
+# changes against the system it was last built with (nix store
+# diff-closures), the closure's size change, and whether its kernel changes
+# (a reboot). Held hosts (pins.json) are not built: the update passes them.
+preview() {
+  local prev=$1 out="$VEX_STATE_DIR/preview.json" plog flake names host system cur new diff
+  pupdate() {
+    jq "$@" <"$out" >"$out.tmp" && mv "$out.tmp" "$out"
+  }
+  jq -n --arg rev "$prev" --arg at "$(now)" '{rev: $rev, startedAt: $at, running: true, hosts: {}}' >"$out"
+  echo "vex: previewing ${prev:0:12}"
+  if ! git -C "$repo" fetch --quiet origin "+refs/heads/vex/update:refs/remotes/origin/vex/update" ||
+    ! git -C "$repo" cat-file -e "$prev^{commit}" 2>/dev/null; then
+    pupdate --arg at "$(now)" '.running = false | .finishedAt = $at | .error = "the update commit is not on the vex/update branch"'
+    rm -f "$VEX_PREVIEW_FILE"
+    return 0
+  fi
+  plog=$(mktemp -d)
+  flake="git+file://$repo?rev=$prev"
+  if ! names=$(nix eval --json "$flake#nixosConfigurations" --apply builtins.attrNames 2>"$plog/flake"); then
+    pupdate --arg at "$(now)" --arg e "$(tail -n 20 "$plog/flake")" '.running = false | .finishedAt = $at | .error = "the fleet flake does not evaluate: " + $e'
+    rm -rf "$plog" "$VEX_PREVIEW_FILE"
+    return 0
+  fi
+  pins=$(git -C "$repo" show "$rev:pins.json" 2>/dev/null || echo '{}')
+  phost() { # phost HOST RESULT [LOGFILE] [extra jq object]
+    local log='[]' extra=${4:-}
+    [ -n "$extra" ] || extra='{}'
+    if [ -n "${3:-}" ] && [ -s "$3" ]; then
+      log=$(tail -n 30 "$3" | jq -R . | jq -s .)
+    fi
+    pupdate --arg h "$1" --arg r "$2" --argjson log "$log" --argjson x "$extra" '.hosts[$h] = {result: $r, log: $log} + $x'
+  }
+  while read -r host; do
+    if [ -n "$(jq -r --arg h "$host" '.[$h].rev // empty' <<<"$pins")" ]; then
+      phost "$host" held
+      continue
+    fi
+    if [ -n "${VEX_HOSTS:-}" ] && [[ " $VEX_HOSTS " != *" $host "* ]]; then
+      continue
+    fi
+    if ! system=$(nix eval --raw "$flake#nixosConfigurations.\"$host\".pkgs.stdenv.hostPlatform.system" 2>"$plog/$host"); then
+      phost "$host" failed "$plog/$host"
+      continue
+    fi
+    if [[ " $VEX_SYSTEMS " != *" $system "* ]]; then
+      phost "$host" skipped
+      continue
+    fi
+    phost "$host" building
+    mkdir -p "$roots/preview"
+    if ! nix build --out-link "$roots/preview/$host" \
+      "$flake#nixosConfigurations.\"$host\".config.system.build.toplevel" 2>"$plog/$host"; then
+      phost "$host" failed "$plog/$host"
+      continue
+    fi
+    new=$(readlink -f "$roots/preview/$host")
+    # What the host was last built with: its newest GC root.
+    cur=$(find "$roots/$host" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort -r | head -n 1)
+    if [ -z "$cur" ]; then
+      phost "$host" built "" '{"new": true}'
+      continue
+    fi
+    cur=$(readlink -f "$roots/$host/$cur")
+    diff=$(nix store diff-closures "$cur" "$new" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | head -n 300 | jq -R . | jq -s .)
+    size() { nix path-info -S "$1" 2>/dev/null | awk '{print $2}' | grep . || echo 0; }
+    reboot=false
+    if [ "$(readlink -f "$cur/kernel" 2>/dev/null)" != "$(readlink -f "$new/kernel" 2>/dev/null)" ]; then
+      reboot=true
+    fi
+    phost "$host" built "" "$(jq -n --argjson d "$diff" --argjson s "$(($(size "$new") - $(size "$cur")))" --argjson r "$reboot" \
+      '{diff: $d, packages: ($d | length), sizeDelta: $s, reboot: $r}')"
+  done < <(jq -r '.[]' <<<"$names")
+  pupdate --arg at "$(now)" '.running = false | .finishedAt = $at'
+  echo "vex: previewed ${prev:0:12}"
+  rm -rf "$plog" "$VEX_PREVIEW_FILE"
+}
+
 # Every run, so the hub can tell the builder is alive and which commit is newest.
 status_update --arg rev "$rev" --arg at "$(now)" '.main = $rev | .checkedAt = $at'
 
@@ -103,6 +186,10 @@ if [ -n "${VEX_RETRY_FILE:-}" ] && [ -e "$VEX_RETRY_FILE" ]; then
   echo "vex: building again, as asked"
 fi
 if [ -z "$retry" ] && [ "$rev" = "$(cat "$VEX_STATE_DIR/last-rev" 2>/dev/null || true)" ]; then
+  # Nothing new to build: a preview, if one is asked for.
+  if [ -n "${VEX_PREVIEW_FILE:-}" ] && [ -s "$VEX_PREVIEW_FILE" ]; then
+    preview "$(tr -d '[:space:]' <"$VEX_PREVIEW_FILE")"
+  fi
   exit 0
 fi
 pins=$(git -C "$repo" show "$rev:pins.json" 2>/dev/null || echo '{}')

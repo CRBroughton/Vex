@@ -207,6 +207,8 @@ func (m Model) mainBox(w, h int) string {
 		return box(" "+bold.Render("Errors: "+m.selected().Name)+" ", tail(m.errorLines(m.selected()), rows, 0), w, h, true)
 	case m.pick != nil:
 		return box(" "+bold.Render("Machines")+" ", m.pickLines(inner), w, h, true)
+	case m.updates != nil && m.updates.diff != "":
+		return box(" "+bold.Render("Update: "+m.updates.diff)+" ", m.diffPage(rows), w, h, true)
 	case m.updates != nil:
 		return box(" "+bold.Render("Fleet updates")+" ", m.updatesLines(inner), w, h, true)
 	case m.add != nil:

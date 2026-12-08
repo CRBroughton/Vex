@@ -132,3 +132,48 @@ func TestUpdateBadge(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+func TestUpdatePreviewRows(t *testing.T) {
+	h, info, _ := updatesHarness(t, admin)
+	info.State.Pending = &hub.PendingUpdate{Rev: "abc", Changes: []hub.InputChange{{Input: "vex", From: "1111111", To: "2222222"}}}
+	h.press("u")
+	if s := h.screen(t); !strings.Contains(s, "The server builds it for every machine next") {
+		t.Fatalf("%s", s)
+	}
+	info.Preview = &hub.Preview{Rev: "abc", FinishedAt: time.Now(), Hosts: map[string]hub.PreviewHost{
+		"desk":   {Result: "built", Packages: 41, SizeDelta: 12 << 20, Reboot: true, Diff: []string{"firefox: 120.0 → 121.0, +3.2 MiB"}},
+		"laptop": {Result: "failed", Log: []string{"evaluating...", "error: option 'vex.desktop.foo' does not exist"}},
+		"server": {Result: "held"},
+	}}
+	h.press("r") // refresh is the tick's job; reopen instead
+	h.press("esc", "u")
+	s := h.screen(t)
+	for _, want := range []string{"Builds on 1 of 2: applying it leaves laptop where they are", "desk    ✔ built   41 packages  +12.0 MB  needs a reboot",
+		"laptop  ✘ failed  error: option 'vex.desktop.foo' does not exist", "server  held: the update passes it by"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("no %q:\n%s", want, s)
+		}
+	}
+	// Down to desk; d shows its package changes.
+	for range 8 {
+		h.press("down")
+	}
+	h.press("up", "up")
+	if !strings.Contains(h.screen(t), "d what changes on this machine") {
+		t.Fatalf("%s", h.screen(t))
+	}
+	h.press("d")
+	if s := h.screen(t); !strings.Contains(s, "Update: desk") || !strings.Contains(s, "firefox: 120.0 → 121.0") || !strings.Contains(s, "needs a reboot") {
+		t.Fatalf("%s", s)
+	}
+	h.press("esc", "down", "d")
+	if s := h.screen(t); !strings.Contains(s, "does not build on laptop") {
+		t.Fatalf("%s", s)
+	}
+	// The badge says it too.
+	h.press("esc", "esc")
+	h.m.snap.View.Update, h.m.snap.View.Preview = info.State.Pending, info.Preview
+	if s := h.screen(t); !strings.Contains(s, "⬆ update ready: builds on 1 of 2 · u") {
+		t.Fatalf("%s", s)
+	}
+}

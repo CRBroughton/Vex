@@ -19,6 +19,8 @@ let
       pkgs.jq
       pkgs.coreutils
       pkgs.findutils
+      pkgs.gawk
+      pkgs.gnused
     ];
     text = builtins.readFile ./build-fleet.sh;
     # jq programs are single-quoted on purpose.
@@ -304,6 +306,8 @@ in
             VEX_PUBLISH = lib.optionalString builderCfg.publish "1";
             # The hub's retry (dashboard, ssh vex@server retry) asks for a build here.
             VEX_RETRY_FILE = lib.optionalString cfg.hub.enable "/var/lib/vex/retry-build";
+            # A fleet update waiting for an OK asks for a preview build here.
+            VEX_PREVIEW_FILE = lib.optionalString cfg.hub.enable "/var/lib/vex/preview-build";
             HOME = "/var/lib/vex-builder";
           };
           serviceConfig = {

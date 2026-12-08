@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -492,6 +493,9 @@ func (c serveConfig) updates() tui.UpdatesInfo {
 	dir := c.store.RepoDir()
 	info := tui.UpdatesInfo{Settings: hub.ReadUpdateSettings(dir), State: c.store.Updates(), Inputs: hub.FlakeInputs(dir)}
 	info.Next = hub.NextCheck(info.Settings, info.State)
+	if pv := hub.ReadPreview(c.builderStatus); pv != nil && info.State.Pending != nil && pv.Rev == info.State.Pending.Rev {
+		info.Preview = pv
+	}
 	return info
 }
 
@@ -515,6 +519,35 @@ func serveUpdates(cfg serveConfig, p *access.Person, args []string, stdout, stde
 			fmt.Fprintln(stdout, "waiting for an OK (updates apply):")
 			for _, c := range pd.Changes {
 				fmt.Fprintln(stdout, "  "+c.Describe())
+			}
+			if pv := info.Preview; pv != nil {
+				built, failed, total := pv.Count()
+				switch {
+				case pv.Error != "":
+					fmt.Fprintf(stdout, "it does not build: %s\n", strings.SplitN(pv.Error, "\n", 2)[0])
+				case !pv.Done():
+					fmt.Fprintf(stdout, "building it on every machine: %d of %d done\n", built+failed, total)
+				default:
+					fmt.Fprintf(stdout, "builds on %d of %d machines\n", built, total)
+				}
+				var names []string
+				for name := range pv.Hosts {
+					names = append(names, name)
+				}
+				slices.Sort(names)
+				for _, name := range names {
+					h := pv.Hosts[name]
+					line := fmt.Sprintf("  %-12s %s", name, h.Result)
+					if h.Result == "built" && !h.New {
+						line += fmt.Sprintf(", %d packages change", h.Packages)
+						if h.Reboot {
+							line += ", needs a reboot"
+						}
+					}
+					fmt.Fprintln(stdout, line)
+				}
+			} else if pd.Rev != "" {
+				fmt.Fprintln(stdout, "the server builds it for every machine next")
 			}
 		}
 		if a := st.Applied; a != nil {

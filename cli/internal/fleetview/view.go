@@ -64,6 +64,9 @@ type View struct {
 	Update *hub.PendingUpdate
 	// UpdateError is why the last check for updates failed; "": it did not.
 	UpdateError string
+	// Preview is the builder's build of Update for every machine; nil:
+	// none (yet).
+	Preview *hub.Preview
 }
 
 // UpdateBadge says what about fleet updates needs someone: an update
@@ -75,7 +78,20 @@ func (v *View) UpdateBadge() (text string, failed bool) {
 		for _, c := range v.Update.Changes {
 			names = append(names, c.Input)
 		}
-		return "update waiting: " + strings.Join(names, ", "), false
+		pv := v.Preview
+		switch {
+		case v.Update.Rev == "":
+			return "update waiting: " + strings.Join(names, ", "), false
+		case !pv.Done():
+			return "update found (" + strings.Join(names, ", ") + "): building it", false
+		case pv.Error != "":
+			return "update found: it does not build", true
+		}
+		built, failed, total := pv.Count()
+		if failed > 0 {
+			return fmt.Sprintf("update ready: builds on %d of %d", built, total), false
+		}
+		return fmt.Sprintf("update ready: builds on all %d", total), false
 	case v.UpdateError != "":
 		return "checking for updates failed", true
 	}
@@ -134,6 +150,9 @@ func Build(src Source, now time.Time) *View {
 	pins := hub.ReadPins(src.Store.RepoDir())
 	us := src.Store.Updates()
 	v.Update, v.UpdateError = us.Pending, us.CheckError
+	if pv := hub.ReadPreview(src.BuilderStatus); us.Pending != nil && pv != nil && pv.Rev == us.Pending.Rev {
+		v.Preview = pv
+	}
 	if f != nil {
 		for h := range f.Hosts {
 			names[h] = true

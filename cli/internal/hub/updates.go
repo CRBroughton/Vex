@@ -206,6 +206,12 @@ type PendingUpdate struct {
 	Base    string        `json:"base"` // sha256 of the flake.lock it updates
 	Lock    string        `json:"lock"` // the new flake.lock
 	Changes []InputChange `json:"changes"`
+	// Rev is the update as a commit on the vex/update branch, which the
+	// builder builds for every machine (the preview) and applying moves
+	// main to; "": no builder, applying commits the lock.
+	Rev string `json:"rev,omitempty"`
+	// Previewed: the hub has seen the preview of Rev finish.
+	Previewed bool `json:"previewed,omitempty"`
 }
 
 // AppliedUpdate is the last update applied.
@@ -353,13 +359,14 @@ func sum(b []byte) string {
 // CheckUpdates runs nix flake update on a copy of the fleet's flake and
 // keeps what changed as the pending update; with then: apply, and asked
 // by the schedule (by ""), it applies it too.
-func (h *Hub) CheckUpdates(by string) (string, error) {
+func (h *Hub) CheckUpdates(author string) (string, error) {
+	by, _, _ := strings.Cut(author, " <")
 	if !updateMu.TryLock() {
 		return "", fleet.UserError{Err: errors.New("a check for updates is running already")}
 	}
 	defer updateMu.Unlock()
 	_ = h.changeUpdates(func(st *UpdateState) { st.Checking = true })
-	msg, apply, err := h.checkUpdates(by)
+	msg, apply, err := h.checkUpdates(author)
 	_ = h.changeUpdates(func(st *UpdateState) {
 		st.Checking, st.LastCheck, st.CheckError = false, h.now(), ""
 		if err != nil {
@@ -376,7 +383,7 @@ func (h *Hub) CheckUpdates(by string) (string, error) {
 	}
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: "info", Text: who + ": " + msg}})
 	if apply {
-		resp, err := h.applyUpdate(fmt.Sprintf("vex <vex@%s>", h.hostName()))
+		resp, err := h.applyUpdate(h.selfAuthor())
 		if err != nil {
 			_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: "error", Text: "applying the update failed: " + firstLine(err.Error())}})
 			return msg, err
@@ -386,7 +393,22 @@ func (h *Hub) CheckUpdates(by string) (string, error) {
 	return msg, nil
 }
 
-func (h *Hub) checkUpdates(by string) (msg string, apply bool, err error) {
+func (h *Hub) selfAuthor() string { return fmt.Sprintf("vex <vex@%s>", h.hostName()) }
+
+// updateMessage is the commit message of an update.
+func updateMessage(changes []InputChange) string {
+	var names []string
+	for _, c := range changes {
+		names = append(names, c.Input)
+	}
+	if len(names) > 4 {
+		return fmt.Sprintf("⬆️ chore: update %s and %d more", strings.Join(names[:3], ", "), len(names)-3)
+	}
+	return "⬆️ chore: update " + strings.Join(names, ", ")
+}
+
+func (h *Hub) checkUpdates(author string) (msg string, apply bool, err error) {
+	by, _, _ := strings.Cut(author, " <")
 	// The flake as it is on the branch now.
 	var flakeNix, lock []byte
 	var settings UpdateSettings
@@ -466,6 +488,19 @@ func (h *Hub) checkUpdates(by string) (msg string, apply bool, err error) {
 		return "checked for updates: everything is up to date", false, nil
 	}
 	p := &PendingUpdate{Found: h.now(), By: by, Base: sum(lock), Lock: string(newLock), Changes: changes}
+	if h.BuilderStatus != "" {
+		// The update as a commit of its own, for the builder to build
+		// every machine at before anyone applies it.
+		if author == "" {
+			author = h.selfAuthor()
+		}
+		if p.Rev, err = h.updateCommit(lock, newLock, updateMessage(changes), author); err != nil {
+			return "", false, err
+		}
+		if err := os.WriteFile(h.Store.PreviewFile(), []byte(p.Rev+"\n"), 0o644); err != nil {
+			return "", false, err
+		}
+	}
 	if err := h.changeUpdates(func(st *UpdateState) { st.Pending = p }); err != nil {
 		return "", false, err
 	}
@@ -474,10 +509,37 @@ func (h *Hub) checkUpdates(by string) (msg string, apply bool, err error) {
 		names = append(names, c.Input)
 	}
 	msg = "an update was found: " + strings.Join(names, ", ")
-	if settings.Then == "apply" && by == "" {
+	switch {
+	case p.Rev != "":
+		return msg + "; the server builds it for every machine before it goes anywhere", false, nil
+	case settings.Then == "apply" && by == "":
 		return msg, true, nil
 	}
 	return msg + "; it waits for an OK (dashboard: u)", false, nil
+}
+
+// updateCommit commits newLock onto the branch's head, on vex/update only.
+func (h *Hub) updateCommit(lock, newLock []byte, msg, author string) (string, error) {
+	unlock, err := gitrepo.Lock(h.Store.RepoLock())
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	if err := h.Repo.Sync(); err != nil {
+		return "", err
+	}
+	cur, err := os.ReadFile(filepath.Join(h.Repo.Dir, "flake.lock"))
+	if err != nil {
+		return "", err
+	}
+	if sum(cur) != sum(lock) {
+		return "", errors.New("the fleet's flake.lock changed during the check; check again")
+	}
+	rev, err := h.Repo.CommitOnto("HEAD", "flake.lock", newLock, msg, author)
+	if err != nil {
+		return "", err
+	}
+	return rev, h.Repo.PushRef(rev, "refs/heads/vex/update")
 }
 
 // ApplyUpdate commits the pending update's flake.lock.
@@ -507,33 +569,49 @@ func (h *Hub) applyUpdate(author string) (EditResponse, error) {
 	if sum(cur) != p.Base {
 		return EditResponse{}, fleet.UserError{Err: errors.New("the fleet's flake.lock changed since this update was found; check again")}
 	}
-	var names []string
-	for _, c := range p.Changes {
-		names = append(names, c.Input)
+	msg := updateMessage(p.Changes)
+	var rev string
+	head, _ := h.Repo.Git("rev-parse", "HEAD")
+	parent := ""
+	if p.Rev != "" {
+		if _, err := h.Repo.Git("cat-file", "-e", p.Rev+"^{commit}"); err != nil {
+			_, _ = h.Repo.Git("fetch", "--quiet", "origin", "vex/update")
+		}
+		parent, _ = h.Repo.Git("rev-parse", "--quiet", "--verify", p.Rev+"^")
 	}
-	msg := "⬆️ chore: update " + strings.Join(names, ", ")
-	if len(names) > 4 {
-		msg = fmt.Sprintf("⬆️ chore: update %s and %d more", strings.Join(names[:3], ", "), len(names)-3)
+	if parent != "" && parent == head {
+		// Main has not moved: it becomes exactly the commit the server
+		// built, so the machines deploy what was previewed.
+		if _, err := h.Repo.Git("merge", "--quiet", "--ff-only", p.Rev); err != nil {
+			return EditResponse{}, err
+		}
+		if err := h.Repo.Push(); err != nil {
+			_, _ = h.Repo.Git("reset", "--quiet", "--hard", head)
+			return EditResponse{}, err
+		}
+		rev = p.Rev
+	} else {
+		paths := []string{"flake.lock"}
+		if err := writeRepoFile(h.Repo.Dir, "flake.lock", []byte(p.Lock)); err != nil {
+			return EditResponse{}, err
+		}
+		rev, err = h.Repo.Commit(msg, author, paths...)
+		if err == nil {
+			err = h.Repo.Push()
+		}
+		if err != nil {
+			h.discard(paths)
+			return EditResponse{}, err
+		}
 	}
-	paths := []string{"flake.lock"}
-	if err := writeRepoFile(h.Repo.Dir, "flake.lock", []byte(p.Lock)); err != nil {
-		return EditResponse{}, err
-	}
-	rev, err := h.Repo.Commit(msg, author, paths...)
-	if err == nil {
-		err = h.Repo.Push()
-	}
-	if err != nil {
-		h.discard(paths)
-		return EditResponse{}, err
-	}
+	_ = os.Remove(h.Store.PreviewFile())
 	who, _, _ := strings.Cut(author, " <")
 	_ = h.changeUpdates(func(st *UpdateState) {
 		st.Pending = nil
 		st.Applied = &AppliedUpdate{At: h.now(), By: who, Rev: rev, Changes: p.Changes}
 	})
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: "info",
-		Text: fmt.Sprintf("%s: %s (%.7s)", who, strings.SplitN(msg, ": ", 2)[1], rev)}})
+		Text: fmt.Sprintf("%s: applied the update: %s (%.7s)", who, strings.SplitN(msg, ": ", 2)[1], rev)}})
 	return EditResponse{Rev: rev}, nil
 }
 
@@ -607,6 +685,7 @@ func (h *Hub) DropUpdate(author string) (EditResponse, error) {
 	if err := h.changeUpdates(func(st *UpdateState) { st.Pending = nil }); err != nil {
 		return EditResponse{}, err
 	}
+	_ = os.Remove(h.Store.PreviewFile())
 	who, _, _ := strings.Cut(author, " <")
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: "info", Text: who + ": dropped the update that was waiting"}})
 	return EditResponse{Message: "dropped; the next check finds it again"}, nil
@@ -631,8 +710,10 @@ func NextCheck(s UpdateSettings, st UpdateState) time.Time {
 
 // updateTick runs a scheduled check when one is due.
 func (h *Hub) updateTick() error {
-	st := h.Store.Updates()
-	if st.Since.IsZero() {
+	if err := h.previewTick(); err != nil {
+		return err
+	}
+	if h.Store.Updates().Since.IsZero() {
 		return h.changeUpdates(func(st *UpdateState) { st.Since = h.now() })
 	}
 	next := h.NextUpdateCheck()
@@ -662,12 +743,11 @@ func (h *Hub) updatesHandler() http.Handler {
 			writeJSON(w, http.StatusBadRequest, EditResponse{Error: err.Error(), UserError: true})
 			return
 		}
-		who, _, _ := strings.Cut(req.Author, " <")
 		var resp EditResponse
 		var err error
 		switch req.Op {
 		case "check":
-			resp.Message, err = h.CheckUpdates(who)
+			resp.Message, err = h.CheckUpdates(req.Author)
 		case "apply":
 			resp, err = h.ApplyUpdate(req.Author)
 		case "drop":
@@ -698,4 +778,123 @@ func (h *Hub) updatesHandler() http.Handler {
 func SendUpdates(socket string, req UpdatesRequest) (EditResponse, error) {
 	var out EditResponse
 	return out, post(socket, "/v1/updates", req, &out)
+}
+
+// PreviewFile is where the hub asks the builder for a preview build.
+func (s Store) PreviewFile() string { return filepath.Join(s.Dir, "preview-build") }
+
+// Preview is the builder's build of an update for every machine
+// (preview.json next to its status.json).
+type Preview struct {
+	Rev        string                 `json:"rev"`
+	StartedAt  time.Time              `json:"startedAt"`
+	FinishedAt time.Time              `json:"finishedAt,omitzero"`
+	Running    bool                   `json:"running"`
+	Error      string                 `json:"error,omitempty"` // the whole preview failed
+	Hosts      map[string]PreviewHost `json:"hosts"`
+}
+
+// PreviewHost is one machine in a preview.
+type PreviewHost struct {
+	Result    string   `json:"result"` // building, built, failed, skipped (another system), held
+	Log       []string `json:"log,omitempty"`
+	Diff      []string `json:"diff,omitempty"` // nix store diff-closures
+	Packages  int      `json:"packages"`
+	SizeDelta int64    `json:"sizeDelta"` // bytes, of the whole closure
+	Reboot    bool     `json:"reboot"`    // its kernel changes
+	New       bool     `json:"new,omitempty"`
+}
+
+// ReadPreview reads the preview next to the builder's status.json; nil: none.
+func ReadPreview(builderStatus string) *Preview {
+	if builderStatus == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(builderStatus), "preview.json"))
+	if err != nil {
+		return nil
+	}
+	var p Preview
+	if json.Unmarshal(b, &p) != nil {
+		return nil
+	}
+	return &p
+}
+
+// Done: the preview finished.
+func (p *Preview) Done() bool { return p != nil && !p.Running && !p.FinishedAt.IsZero() }
+
+// Count is how many machines the update built on and failed on, of those it
+// goes to (held machines and other systems are not counted).
+func (p *Preview) Count() (built, failed, total int) {
+	for _, h := range p.Hosts {
+		switch h.Result {
+		case "built":
+			built++
+		case "failed":
+			failed++
+		case "building":
+		default:
+			continue
+		}
+		total++
+	}
+	return built, failed, total
+}
+
+// Failed are the machines the update does not build on, sorted.
+func (p *Preview) Failed() []string {
+	var out []string
+	for name, h := range p.Hosts {
+		if h.Result == "failed" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// previewTick notes a finished preview in the feed, and with then: apply,
+// applies an update found by the schedule that builds everywhere.
+func (h *Hub) previewTick() error {
+	st := h.Store.Updates()
+	p := st.Pending
+	if p == nil || p.Rev == "" || p.Previewed {
+		return nil
+	}
+	pv := ReadPreview(h.BuilderStatus)
+	if !pv.Done() || pv.Rev != p.Rev {
+		return nil
+	}
+	if err := h.changeUpdates(func(st *UpdateState) {
+		if st.Pending != nil && st.Pending.Rev == p.Rev {
+			st.Pending.Previewed = true
+		}
+	}); err != nil {
+		return err
+	}
+	built, failed, total := pv.Count()
+	level, text := "ok", fmt.Sprintf("the update builds on every machine (%d)", total)
+	switch {
+	case pv.Error != "":
+		level, text = "error", "the update does not build: "+firstLine(pv.Error)
+	case failed > 0:
+		level, text = "warn", fmt.Sprintf("the update builds on %d of %d machines; not on %s", built, total, strings.Join(pv.Failed(), ", "))
+	}
+	auto := p.By == "" && ReadUpdateSettings(h.Repo.Dir).Then == "apply"
+	if !auto || level != "ok" {
+		text += "; it waits for an OK (dashboard: u)"
+	}
+	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: level, Text: text}})
+	if auto && level == "ok" {
+		if !updateMu.TryLock() {
+			return nil
+		}
+		defer updateMu.Unlock()
+		if _, err := h.applyUpdate(h.selfAuthor()); err != nil {
+			_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: "fleet", Level: "error", Text: "applying the update failed: " + firstLine(err.Error())}})
+			return err
+		}
+	}
+	return nil
 }

@@ -148,3 +148,45 @@ func Lock(path string) (func(), error) {
 		f.Close()
 	}, nil
 }
+
+// CommitOnto makes a commit of parent with one file's content replaced,
+// without touching the work tree, index or branch, and returns it. author
+// is "Name <email>"; empty: git's own identity.
+func (r Repo) CommitOnto(parent, path string, data []byte, msg, author string) (string, error) {
+	tmp, err := os.MkdirTemp("", "vex-commit-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	file := tmp + "/file"
+	if err := os.WriteFile(file, data, 0o644); err != nil {
+		return "", err
+	}
+	g := r
+	g.Env = append(append([]string{}, r.Env...), "GIT_INDEX_FILE="+tmp+"/index")
+	if name, email, ok := strings.Cut(strings.TrimSuffix(author, ">"), " <"); ok {
+		g.Env = append(g.Env, "GIT_AUTHOR_NAME="+name, "GIT_AUTHOR_EMAIL="+email)
+	}
+	blob, err := g.Git("hash-object", "-w", file)
+	if err != nil {
+		return "", err
+	}
+	if _, err := g.Git("read-tree", parent); err != nil {
+		return "", err
+	}
+	if _, err := g.Git("update-index", "--add", "--cacheinfo", "100644,"+blob+","+path); err != nil {
+		return "", err
+	}
+	tree, err := g.Git("write-tree")
+	if err != nil {
+		return "", err
+	}
+	return g.Git("commit-tree", tree, "-p", parent, "-m", msg)
+}
+
+// PushRef force-pushes rev to ref on the remote: for a branch only vex
+// writes, such as vex/update.
+func (r Repo) PushRef(rev, ref string) error {
+	_, err := r.Git("push", "--quiet", "--force", r.remote(), rev+":"+ref)
+	return err
+}

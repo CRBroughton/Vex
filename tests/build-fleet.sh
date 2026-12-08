@@ -13,6 +13,8 @@
 #   - pins.json holds a host at an older commit (rollback) and releases it;
 #     built/<host> only ever moves forward (comin refuses a hard reset);
 #   - VEX_RETRY_FILE builds the same commit again.
+#   - VEX_PREVIEW_FILE builds every host at a vex/update commit, publishes
+#     nothing, and writes preview.json with each host's result and changes.
 #
 # Needs: nix, git, jq. Run from the repo root: just test-builder
 set -euo pipefail
@@ -65,13 +67,14 @@ fleet() { # $1: text baked into the good host, so each commit changes its build
 EOF
   git add -A
   git commit -qm "$1"
-  git push -q origin HEAD:main
+  git push -q origin "HEAD:${PUSH_TO:-main}"
 }
 
 build() { # runs the builder; prints its vex: lines, then exit=<code>
   local code=0
   VEX_REPO="file://$tmp/${ORIGIN:-origin.git}" VEX_BRANCH=main VEX_STATE_DIR="$tmp/state" \
     VEX_KEEP=2 VEX_SYSTEMS=x86_64-linux VEX_PUBLISH="${PUBLISH-1}" VEX_RETRY_FILE="$tmp/retry" \
+    VEX_PREVIEW_FILE="$tmp/preview" \
     bash "$script" >"$tmp/out" 2>&1 || code=$?
   grep '^vex:' "$tmp/out" || true
   echo "exit=$code"
@@ -186,6 +189,33 @@ grep -q "vex: building again, as asked" <<<"$out" || fail "retry not done: $out"
 [ ! -e "$tmp/retry" ] || fail "retry file left behind"
 [ "$(branch built/good)" = "$d" ] || fail "a retry of the same commit moved built/good"
 pass "a retry builds the same commit again"
+
+# A preview: an update on vex/update is built for every host, nothing published.
+here=$(git rev-parse --abbrev-ref HEAD)
+git checkout -q -b update
+PUSH_TO=vex/update fleet eight
+upd=$(git rev-parse HEAD)
+git checkout -q "$here"
+echo "$upd" >"$tmp/preview"
+out=$(build)
+grep -q "vex: previewed ${upd:0:12}" <<<"$out" || fail "no preview: $out"
+[ ! -e "$tmp/preview" ] || fail "preview file left behind"
+[ "$(branch built/good)" = "$d" ] || fail "a preview published built/good"
+p=$(cat "$tmp/state/preview.json")
+jq -e --arg r "$upd" '.rev == $r and (.running | not) and .finishedAt != null
+  and .hosts.good.result == "built" and (.hosts.good.diff | type) == "array" and (.hosts.good.sizeDelta | type) == "number"
+  and .hosts.good.reboot == false
+  and .hosts.bad.result == "failed" and (.hosts.bad.log | join("\n") | test("kaboom"))
+  and .hosts.broken.result == "failed" and .hosts.arm.result == "skipped"' <<<"$p" >/dev/null || fail "preview.json: $p"
+pass "a preview builds every host at the update and publishes nothing"
+
+echo "{\"good\": {\"rev\": \"$rev7\", \"by\": \"test\"}}" >pins.json
+git add pins.json && git commit -qm "hold good" && git push -q origin HEAD:main
+build >/dev/null
+echo "$upd" >"$tmp/preview"
+build >/dev/null
+jq -e '.hosts.good.result == "held"' "$tmp/state/preview.json" >/dev/null || fail "a held host was previewed: $(cat "$tmp/state/preview.json")"
+pass "a held host is left out of a preview"
 
 echo '{ outputs = _: throw "bad flake"; }' >flake.nix
 git commit -qam "broken flake" && git push -q origin HEAD:main

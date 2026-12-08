@@ -193,3 +193,136 @@ func TestUpdateSchedule(t *testing.T) {
 		t.Error("default")
 	}
 }
+
+func TestUpdatePreview(t *testing.T) {
+	mf := newMachineFleet(t)
+	clone := filepath.Join(t.TempDir(), "c")
+	git(t, ".", "clone", "-q", mf.origin, clone)
+	_ = os.WriteFile(filepath.Join(clone, "flake.nix"), []byte("{ inputs.vex.url = \"github:o/vex\"; outputs = _: {}; }\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(clone, "flake.lock"), []byte(lockWith("a", 1764460800, "sha256-old")), 0o644)
+	git(t, clone, "add", "flake.nix", "flake.lock")
+	git(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "✨ feat: flake")
+	git(t, clone, "push", "-q", "origin", "main")
+	main := git(t, clone, "rev-parse", "HEAD")
+	builder := t.TempDir()
+	mf.h.BuilderStatus = filepath.Join(builder, "status.json")
+	newLock := lockWith("b", 1765065600, "sha256-new")
+	mf.h.Command = func(name string, args ...string) *exec.Cmd {
+		return exec.Command("sh", "-c", "cat > flake.lock <<'EOF'\n"+newLock+"\nEOF")
+	}
+	preview := func(rev string, hosts string) {
+		_ = os.WriteFile(filepath.Join(builder, "preview.json"), []byte(`{"rev": "`+rev+`", "running": false, "finishedAt": "2026-12-08T03:14:00Z", "hosts": `+hosts+`}`), 0o644)
+	}
+	events := func() string {
+		var out []string
+		for _, e := range mf.h.Store.Events(50) {
+			out = append(out, e.Text)
+		}
+		return strings.Join(out, "\n")
+	}
+
+	// Found, it is a commit on vex/update only, and the builder is asked for it.
+	msg, err := mf.h.CheckUpdates("craig <c@f>")
+	if err != nil || !strings.Contains(msg, "the server builds it for every machine") {
+		t.Fatal(msg, err)
+	}
+	p := mf.h.Store.Updates().Pending
+	if p == nil || p.Rev == "" {
+		t.Fatalf("%+v", p)
+	}
+	if got := git(t, mf.origin, "rev-parse", "vex/update"); got != p.Rev {
+		t.Fatalf("vex/update %s, want %s", got, p.Rev)
+	}
+	if got := git(t, mf.origin, "rev-parse", "main"); got != main {
+		t.Fatal("main moved before the OK")
+	}
+	if got := git(t, mf.origin, "log", "-1", "--format=%P %s %an", p.Rev); got != main+" ⬆️ chore: update nixpkgs, vex craig" {
+		t.Fatal(got)
+	}
+	if b, _ := os.ReadFile(mf.h.Store.PreviewFile()); strings.TrimSpace(string(b)) != p.Rev {
+		t.Fatalf("preview request %q", b)
+	}
+
+	// The preview fails on one machine: the feed says so, nothing applies.
+	preview(p.Rev, `{"server": {"result": "built", "packages": 3}, "laptop": {"result": "failed", "log": ["error: boom"]}, "mac": {"result": "skipped"}}`)
+	if err := mf.h.updateTick(); err != nil {
+		t.Fatal(err)
+	}
+	if e := events(); !strings.Contains(e, "the update builds on 1 of 2 machines; not on laptop; it waits for an OK") {
+		t.Fatal(e)
+	}
+	if !mf.h.Store.Updates().Pending.Previewed {
+		t.Fatal("not marked previewed")
+	}
+
+	// Applied, main becomes the very commit that was built.
+	if _, err := mf.h.ApplyUpdate("ada <ada@f>"); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, mf.origin, "rev-parse", "main"); got != p.Rev {
+		t.Fatalf("main %s, want the previewed %s", got, p.Rev)
+	}
+	if _, err := os.Stat(mf.h.Store.PreviewFile()); err == nil {
+		t.Fatal("preview request left")
+	}
+	if e := events(); !strings.Contains(e, "ada: applied the update: update nixpkgs, vex") {
+		t.Fatal(e)
+	}
+
+	// With then: apply, the schedule's update applies once it builds everywhere.
+	if r, err := mf.h.SetUpdates(UpdateSettings{Every: "day", At: "03:00", Then: "apply"}, "craig <c@f>"); err != nil || r.Error != "" {
+		t.Fatal(err, r)
+	}
+	newLock = lockWith("c", 1765152000, "sha256-newer")
+	if _, err := mf.h.CheckUpdates(""); err != nil {
+		t.Fatal(err)
+	}
+	p = mf.h.Store.Updates().Pending
+	if p == nil || git(t, mf.origin, "log", "-1", "--format=%an", p.Rev) != "vex" {
+		t.Fatalf("%+v", p)
+	}
+	before := git(t, mf.origin, "rev-parse", "main")
+	if err := mf.h.updateTick(); err != nil || git(t, mf.origin, "rev-parse", "main") != before {
+		t.Fatal("applied before the preview", err)
+	}
+	preview(p.Rev, `{"server": {"result": "built"}, "laptop": {"result": "held"}}`)
+	if err := mf.h.updateTick(); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, mf.origin, "rev-parse", "main"); got != p.Rev {
+		t.Fatalf("not applied: main %s", got)
+	}
+	if e := events(); !strings.Contains(e, "the update builds on every machine (1)") {
+		t.Fatal(e)
+	}
+
+	// Main moved after the check (another commit): the lock is still
+	// applied, as a new commit.
+	newLock = lockWith("d", 1765238400, "sha256-x")
+	if _, err := mf.h.CheckUpdates("craig <c@f>"); err != nil {
+		t.Fatal(err)
+	}
+	git(t, clone, "pull", "-q", "--rebase")
+	_ = os.WriteFile(filepath.Join(clone, "notes.txt"), []byte("hi\n"), 0o644)
+	git(t, clone, "add", "notes.txt")
+	git(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "📝 docs: notes")
+	git(t, clone, "push", "-q", "origin", "main")
+	r, err := mf.h.ApplyUpdate("craig <c@f>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = &PendingUpdate{Rev: git(t, mf.origin, "rev-parse", "vex/update")}
+	if got := git(t, mf.origin, "log", "-1", "--format=%s %an|%P", "main"); got != "⬆️ chore: update nixpkgs, vex craig|"+git(t, clone, "rev-parse", "HEAD") || r.Rev == p.Rev {
+		t.Fatal(got)
+	}
+}
+
+func TestPreviewCount(t *testing.T) {
+	p := &Preview{Hosts: map[string]PreviewHost{"a": {Result: "built"}, "b": {Result: "failed"}, "c": {Result: "held"}, "d": {Result: "skipped"}, "e": {Result: "building"}}}
+	if b, f, n := p.Count(); b != 1 || f != 1 || n != 3 {
+		t.Fatal(b, f, n)
+	}
+	if p.Done() {
+		t.Fatal("done")
+	}
+}

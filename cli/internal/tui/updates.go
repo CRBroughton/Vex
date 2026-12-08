@@ -8,6 +8,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
 )
 
@@ -21,12 +24,15 @@ type UpdatesInfo struct {
 	State    hub.UpdateState
 	Inputs   []string // the fleet flake's own inputs
 	Next     time.Time
+	Preview  *hub.Preview // the server's build of the update waiting; nil: none yet
 }
 
 type updatesView struct {
 	info  UpdatesInfo
 	draft hub.UpdateSettings
 	row   int
+	diff  string // a machine whose changes are shown (d)
+	off   int    // lines scrolled down in it
 }
 
 type updatesDoneMsg struct {
@@ -71,7 +77,30 @@ func (u *updatesView) rows() []string {
 	for _, in := range u.info.Inputs {
 		rows = append(rows, "input:"+in)
 	}
-	return append(rows, "then")
+	rows = append(rows, "then")
+	for _, h := range u.previewHosts() {
+		rows = append(rows, "host:"+h)
+	}
+	return rows
+}
+
+// previewHosts are the machines in the update's preview, sorted.
+func (u *updatesView) previewHosts() []string {
+	pv := u.info.Preview
+	if pv == nil || u.info.State.Pending == nil {
+		return nil
+	}
+	var out []string
+	for name := range pv.Hosts {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (u *updatesView) selectedRow() string {
+	rows := u.rows()
+	return rows[min(u.row, len(rows)-1)]
 }
 
 var everyChoices = []string{"never", "day", "week", "month"}
@@ -145,6 +174,30 @@ func (m Model) updatesKey(key string) (tea.Model, tea.Cmd) {
 	refuse := func() (tea.Model, tea.Cmd) {
 		m.flash, m.flashErr = "only admins change fleet updates", true
 		return m, nil
+	}
+	if u.diff != "" {
+		switch key {
+		case "esc", "q", "d", "enter", "left", "h":
+			u.diff, u.off = "", 0
+		case "down", "j":
+			u.off++
+		case "up", "k":
+			u.off = max(0, u.off-1)
+		case "pgdown", " ":
+			u.off += 10
+		case "pgup":
+			u.off = max(0, u.off-10)
+		}
+		return m, nil
+	}
+	if host, ok := strings.CutPrefix(u.selectedRow(), "host:"); ok {
+		switch key {
+		case "d", "enter", " ", "right", "l":
+			u.diff = host
+			return m, nil
+		case "left", "h":
+			return m, nil
+		}
 	}
 	switch key {
 	case "esc", "q", "u":
@@ -285,6 +338,9 @@ func (m Model) updatesLines(w int) []string {
 	var out []string
 	out = append(out, bold.Render("Check for updates"))
 	for i, row := range rows {
+		if strings.HasPrefix(row, "host:") {
+			continue // under the update waiting
+		}
 		var label, value, note string
 		switch {
 		case row == "every":
@@ -360,6 +416,7 @@ func (m Model) updatesLines(w int) []string {
 		for _, c := range p.Changes {
 			out = append(out, "  "+c.Describe())
 		}
+		out = append(out, m.previewLines(w, rows)...)
 		out = append(out, dim.Render("  A applies it to the whole fleet, X drops it"), "")
 	}
 	if a := st.Applied; a != nil {
@@ -402,5 +459,142 @@ func firstLine(s string) string {
 }
 
 func (m Model) updatesKeysHelp() string {
+	u := m.updates
+	if u != nil && u.diff != "" {
+		return "↑↓ pgup pgdn scroll  esc back"
+	}
+	if u != nil && strings.HasPrefix(u.selectedRow(), "host:") {
+		return "↑↓ move  d what changes on this machine  A apply  X drop  esc close"
+	}
 	return "↑↓ move  ←→ change  space input on/off  s save  U check now  A apply  X drop  esc close"
+}
+
+// previewLines are the server's build of the update, a row per machine.
+func (m Model) previewLines(w int, rows []string) []string {
+	u := m.updates
+	p, pv := u.info.State.Pending, u.info.Preview
+	switch {
+	case p.Rev == "":
+		return nil // no builder: nothing is built before it applies
+	case pv == nil:
+		return []string{"", yellow.Render("  The server builds it for every machine next (within a minute)...")}
+	case pv.Error != "":
+		return []string{"", red.Render("  It does not build: " + firstLine(pv.Error))}
+	}
+	var out []string
+	built, failed, total := pv.Count()
+	switch {
+	case !pv.Done():
+		out = append(out, "", yellow.Render(fmt.Sprintf("  Building it on every machine: %d of %d done...", built+failed, total)))
+	case failed > 0:
+		out = append(out, "", yellow.Render(fmt.Sprintf("  Builds on %d of %d: applying it leaves %s where they are", built, total, strings.Join(pv.Failed(), ", "))))
+	default:
+		out = append(out, "", green.Render(fmt.Sprintf("  Builds on all %d machines", total))+dim.Render(" (built "+m.snap.View.Ago(pv.FinishedAt)+")"))
+	}
+	nameW := 4
+	for _, name := range u.previewHosts() {
+		nameW = max(nameW, len(name))
+	}
+	for i, row := range rows {
+		name, ok := strings.CutPrefix(row, "host:")
+		if !ok {
+			continue
+		}
+		h := pv.Hosts[name]
+		var line string
+		switch h.Result {
+		case "built":
+			line = green.Render("✔ built ")
+			switch {
+			case h.New:
+				line += "  new machine"
+			case h.Packages == 0 && h.SizeDelta == 0:
+				line += "  no change"
+			default:
+				line += fmt.Sprintf("  %d packages  %s", h.Packages, signedSize(h.SizeDelta))
+			}
+			if h.Reboot {
+				line += "  " + yellow.Render("needs a reboot")
+			}
+		case "failed":
+			line = red.Render("✘ failed") + "  " + firstLine(strings.Join(lastLines(h.Log, 3), " "))
+		case "building":
+			line = yellow.Render(m.symbol(fleetview.Busy) + " building")
+		case "held":
+			line = dim.Render("held: the update passes it by")
+		case "skipped":
+			line = dim.Render("not built here (another system)")
+		default:
+			line = dim.Render(h.Result)
+		}
+		line = fmt.Sprintf("  %-*s  %s", nameW, name, line)
+		if i == u.row {
+			line = inverse.Render(fit(ansi.Strip(line), w))
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// lastLines are the last n non-empty lines, for a one-line error.
+func lastLines(lines []string, n int) []string {
+	var out []string
+	for i := len(lines) - 1; i >= 0 && len(out) < n; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" {
+			out = append([]string{l}, out...)
+		}
+	}
+	if len(out) > 0 {
+		for _, l := range out {
+			if strings.HasPrefix(l, "error:") {
+				return []string{l}
+			}
+		}
+	}
+	return out
+}
+
+func signedSize(b int64) string {
+	sign := "+"
+	if b < 0 {
+		sign, b = "-", -b
+	}
+	switch {
+	case b >= 1<<30:
+		return fmt.Sprintf("%s%.1f GB", sign, float64(b)/(1<<30))
+	case b >= 1<<20:
+		return fmt.Sprintf("%s%.1f MB", sign, float64(b)/(1<<20))
+	}
+	return fmt.Sprintf("%s%d KB", sign, b>>10)
+}
+
+// diffLines are what the update changes on one machine, or why it fails.
+func (m Model) diffLines() []string {
+	u := m.updates
+	h := u.info.Preview.Hosts[u.diff]
+	switch h.Result {
+	case "failed":
+		return append([]string{red.Render(bold.Render("The update does not build on " + u.diff))}, h.Log...)
+	case "built":
+		if h.New {
+			return []string{u.diff + " was never built before: everything is new."}
+		}
+		if len(h.Diff) == 0 {
+			return []string{u.diff + ": no package changes."}
+		}
+		head := fmt.Sprintf("%d packages change, %s", h.Packages, signedSize(h.SizeDelta))
+		if h.Reboot {
+			head += "; new kernel: needs a reboot"
+		}
+		return append([]string{bold.Render(head), ""}, h.Diff...)
+	}
+	return []string{u.diff + ": " + h.Result}
+}
+
+// diffPage is the part of diffLines that fits n rows, from u.off.
+func (m Model) diffPage(n int) []string {
+	lines := m.diffLines()
+	u := m.updates
+	u.off = min(u.off, max(0, len(lines)-n))
+	return lines[u.off:min(len(lines), u.off+n)]
 }
