@@ -14,7 +14,10 @@
     "users.groups.vex",
     "services.openssh.authorizedKeysCommand",
     "services.openssh.authorizedKeysCommandUser",
-    "environment.etc.\"ssh/vex-keys\""
+    "environment.etc.\"ssh/vex-keys\"",
+    "services.openssh.extraConfig",
+    "environment.etc.\"ssh/vex-nokeys\"",
+    "nix.sshServe"
   ],
   "contributes": [
     "firewall"

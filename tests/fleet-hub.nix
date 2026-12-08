@@ -14,6 +14,7 @@ let
   vexCore = [
     "${self}/modules/core/contrib.nix"
     "${self}/modules/auto-upgrade/nixos.nix"
+    "${self}/modules/ssh/nixos.nix"
     # age: the test checks who can open the secrets the hub writes.
     { environment.systemPackages = [ pkgs.age ]; }
   ];

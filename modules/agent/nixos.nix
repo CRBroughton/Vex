@@ -157,7 +157,7 @@ in
         config.systemd.package
       ];
       serviceConfig = {
-        ExecStart = "${lib.getExe vex} report --hub=${cfg.hubUrl} --host=${config.networking.hostName}";
+        ExecStart = "${lib.getExe vex} report --hub=${toString cfg.hubUrl} --host=${config.networking.hostName}";
         Restart = "always";
         RestartSec = 10;
       };

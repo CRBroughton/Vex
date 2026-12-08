@@ -341,8 +341,8 @@ in
         # `ssh vex@<server>`: sshd asks `vex keys` for the vex user's keys,
         # which reads fleet.json from the hub's clone, so access changes with
         # a push. Each key is forced to `vex serve --as <person>`.
+        # sshd itself: the ssh module, on every machine.
         services.openssh = {
-          enable = lib.mkDefault true;
           authorizedKeysCommand = "/etc/ssh/vex-keys %u";
           authorizedKeysCommandUser = "vex";
           # From outside sshFrom, vex has no keys: a command that prints none

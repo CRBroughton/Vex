@@ -8,9 +8,7 @@
   "owns": [
     "services.openssh.enable",
     "services.openssh.openFirewall",
-    "services.openssh.settings.PasswordAuthentication",
-    "services.openssh.settings.KbdInteractiveAuthentication",
-    "services.openssh.settings.PermitRootLogin"
+    "services.openssh.settings"
   ],
   "contributes": [],
   "options": {
