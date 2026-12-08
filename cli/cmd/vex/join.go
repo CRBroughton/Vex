@@ -167,7 +167,7 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg := loadUserConfig()
 	j := joiner{
 		run:        execRunner{out: stdout},
-		ask:        asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin), given: flags},
+		ask:        newAsker(stdin, stdout, flags),
 		out:        stdout,
 		server:     flagOr(flags, "server", cfg.Server),
 		target:     rest[0],
