@@ -118,6 +118,15 @@ func runHub(args []string, stderr io.Writer) int {
 			return fail(err)
 		}
 		h.Catalog = cat
+		// Machines added from the dashboard: vex join, run here.
+		h.Exe = flags["vex"]
+		if h.Exe == "" {
+			h.Exe, _ = os.Executable()
+		}
+		if err := h.EnsureInstallKey(); err != nil {
+			h.Log.Printf("no install key, so the dashboard cannot add machines: %v", err)
+			h.Exe = ""
+		}
 	}
 	ctx, cancel := signalContext()
 	defer cancel()

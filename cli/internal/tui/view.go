@@ -182,6 +182,8 @@ func (m Model) mainBox(w, h int) string {
 	inner, rows := w-3, h-2
 	var lines []string
 	switch {
+	case m.join != nil && m.join.open:
+		return box(m.joinTitle(), m.joinLines(inner, rows), w, h, true)
 	case m.help:
 		lines = helpLines()
 	case host == nil:
@@ -538,6 +540,8 @@ func (m Model) activityLines(w, n int) []string {
 
 func (m Model) footer() string {
 	switch {
+	case m.join != nil && m.join.open:
+		return dim.Render(fit(m.joinKeys(), m.w))
 	case m.input != nil:
 		return bold.Render(m.input.label) + string(m.input.text) + inverse.Render(" ")
 	case m.confirm != nil:
@@ -550,7 +554,7 @@ func (m Model) footer() string {
 		}
 		return green.Render(m.flash)
 	}
-	keys := "←→ panels  ↑↓ move  [ ] tabs  r refresh  ? help  q quit"
+	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  r refresh  ? help  q quit"
 	if m.tab == tabModules {
 		keys = m.moduleKeys() + "  ·  ● this machine  ★ user's default  ✦ changed here  ○ off  ·  ? help"
 	}
@@ -572,6 +576,7 @@ func helpLines() []string {
 		"                [t] this machine only or [a] all of that user's machines",
 		"                (empty value: back to the default)",
 		"  pgup pgdn     scroll further",
+		"  n             add a machine (admins): the server installs it",
 		"  r             refresh now (it refreshes every 2 seconds)",
 		"  q             quit",
 		"",

@@ -110,7 +110,8 @@ func (h *harness) press(keys ...string) {
 		var cmd tea.Cmd
 		h.m, cmd = h.update(msg)
 		if cmd != nil {
-			if done, ok := cmd().(editDoneMsg); ok {
+			switch done := cmd().(type) {
+			case editDoneMsg, probeDoneMsg, joinStartedMsg:
 				h.m, _ = h.update(done)
 			}
 		}

@@ -27,6 +27,7 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   whoami                                       who you are and what you may change
   machine new|hardware                         (admins; used by vex join) add a machine
   machine remove <name>                        (admins) take a machine out of the fleet
+  install-key                                  the key a machine lets in for the dashboard to install it
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
 
@@ -152,6 +153,12 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s; may change %s\n", p.Name, what)
 	case "list":
 		return serveList(cfg, p, words[1:], stdout, stderr)
+	case "install-key":
+		key, err := cfg.store.InstallKeyPub()
+		if err != nil {
+			return fail(fmt.Errorf("the server has no install key yet: %v", err))
+		}
+		fmt.Fprintln(stdout, key)
 	case "add", "remove", "set", "unset":
 		return serveEdit(cfg, p, words[0], words[1:], stdout, stderr)
 	case "machine":
@@ -370,6 +377,9 @@ func serveMachine(cfg serveConfig, p *access.Person, args []string, stdin io.Rea
 		return answer(hub.MachineResponse{Error: "request: " + err.Error(), UserError: true}, true)
 	}
 	req.Author = p.Author()
+	if os.Getenv("SSH_CONNECTION") != "" {
+		req.PlainKey = false // only for joins the hub runs, never over the network
+	}
 	resp, err := hub.SendMachine(cfg.socket, req)
 	if err != nil {
 		resp.Error = err.Error()

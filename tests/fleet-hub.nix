@@ -56,6 +56,7 @@ pkgs.testers.runNixOSTest {
         environment.systemPackages = [
           pkgs.git
           pkgs.jq
+          pkgs.curl
         ];
         nix.enable = true;
       };
@@ -152,6 +153,16 @@ pkgs.testers.runNixOSTest {
         assert "ada; may change everything (admin)" in out, out
         out = client.succeed(f"{ssh} -i /root/sam vex@server status")
         assert "client" in out and "server" not in out, out
+
+    with subtest("the dashboard's join: the server looks at a machine with its install key"):
+        key = client.succeed(f"{ssh} -i /root/ada vex@server install-key").strip()
+        assert key.startswith("ssh-ed25519 ") and key.endswith("vex-install@server"), key
+        probe = "curl -s --unix-socket /run/vex/hub.sock -d '{\"target\":\"client\"}' http://hub/v1/machine/probe"
+        out = server.succeed(probe)
+        assert '"noAccess":true' in out, out
+        client.succeed(f"mkdir -p /root/.ssh && echo '{key}' >> /root/.ssh/authorized_keys")
+        out = server.succeed(probe)
+        assert '"Disks":[{' in out and '"error"' not in out, out
 
     with subtest("an edit over ssh is pushed to the fleet repo as its author"):
         out = client.succeed(f"{ssh} -i /root/ada vex@server add client tailscale authKeyFile=/run/k")

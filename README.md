@@ -238,6 +238,14 @@ vex join 192.168.1.40      # each machine after: probe, files, install, first re
 
 It pushes the repo, installs NixOS with nixos-anywhere, and waits until `ssh vex@<server>` answers over the tailnet. `vex join` asks the same questions, plus what the machine is (laptop, desktop, server). The server then writes the machine's files and host key, and re-encrypts the shared secrets for it. Your computer installs it, fetching the fleet's builds from the server over SSH (with the new machine's host key, since it is not on the tailnet yet) rather than building. Then `join` waits for the machine's first report. Meanwhile the dashboard (`ssh -t vex@<server>`) shows the machine as "joining: <step>", and the activity feed logs each step. Both ask before wiping a disk; `--keep` takes over a machine that already runs NixOS instead.
 
+Admins can also add a machine from the dashboard: press `n`, give its address, and answer the same questions there. The server installs it itself, with an install key of its own, so the install keeps going when you close the dashboard (`esc` hides it, `n` shows it again). The first time, let that key in as root on the new machine:
+
+```bash
+ssh vex@<server> install-key | ssh root@192.168.1.40 'cat >> .ssh/authorized_keys'
+```
+
+or give the output of `ssh vex@<server> install-key` to a cloud provider as the machine's SSH key.
+
 To take a machine out of the fleet, `ssh vex@<server> machine remove <name>` (admins): its files and secrets go, the shared secrets are re-encrypted without its key, it leaves `fleet.json`, and with an OAuth client its Tailscale device goes too. Rejoining a wiped machine under the same name, `vex join` offers to replace the old one (`--replace` without a terminal), in one commit.
 
 Give `vex setup` a Tailscale OAuth client (Auth Keys and Devices Core write scopes, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.

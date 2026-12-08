@@ -104,6 +104,8 @@ func (h *Hub) ServeEdits(ctx context.Context, socket string, cat *catalog.Catalo
 	mux.Handle("/v1/hardware", h.machineHandler(cat))
 	mux.Handle("/v1/machine/remove", h.machineHandler(cat))
 	mux.Handle("/v1/machine/progress", h.machineHandler(cat))
+	mux.Handle("/v1/machine/probe", h.joinHandler())
+	mux.Handle("/v1/machine/join", h.joinHandler())
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

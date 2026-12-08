@@ -194,6 +194,14 @@ type joiner struct {
 	ui         *ui
 	wait       time.Duration // for the first report
 	serverWait time.Duration // for the server to deploy a new machine's key
+
+	// local: vex join run by the hub on the server, for the dashboard. It
+	// acts as this fleet.json person through vex serve run here, reaches
+	// the machine with the server's install key (identity), and clones
+	// the hub's repo (repoDir).
+	local   string
+	exe     string // this vex, for vex serve
+	repoDir string
 }
 
 func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -216,6 +224,12 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		wait:       20 * time.Minute,
 		serverWait: 10 * time.Minute,
 	}
+	if j.local = flags["local"]; j.local != "" {
+		j.exe, _ = os.Executable()
+		j.server = "vex@" + flagOr(flags, "server-name", "localhost")
+		j.repoDir = flagOr(flags, "repo-dir", "/var/lib/vex/repo")
+	}
+	u.stateFile = flags["state-file"]
 	if !strings.Contains(j.target, "@") {
 		j.target = "root@" + j.target
 	}
@@ -258,7 +272,24 @@ func (j joiner) inFleet(name string) bool {
 func (j joiner) serverName() string { return j.server[strings.Index(j.server, "@")+1:] }
 
 func (j joiner) ssh(stdin []byte, target string, args ...string) ([]byte, error) {
-	return j.run.Run(stdin, "ssh", append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", target}, args...)...)
+	if j.local != "" && target == j.server {
+		// On the server: what sshd would run for the person.
+		return j.run.Run(stdin, "env", "SSH_ORIGINAL_COMMAND="+strings.Join(args, " "), j.exe, "serve", "--as="+j.local)
+	}
+	opts := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15"}
+	if target != j.server {
+		opts = append(j.keyOpts(), opts...)
+	}
+	return j.run.Run(stdin, "ssh", append(append(opts, target), args...)...)
+}
+
+// keyOpts make ssh to the machine use the server's install key. The
+// machine is new to the server: its host key is trusted the first time.
+func (j joiner) keyOpts() []string {
+	if j.local == "" {
+		return nil
+	}
+	return []string{"-i", j.identity, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new"}
 }
 
 func (j joiner) join() error {
@@ -303,7 +334,7 @@ func (j joiner) join() error {
 	if err := onboard.CheckName(name); err != nil {
 		return err
 	}
-	req := hub.MachineRequest{Name: name, Probe: p, Replace: has(j.flags, "replace")}
+	req := hub.MachineRequest{Name: name, Probe: p, Replace: has(j.flags, "replace"), PlainKey: j.local != ""}
 	if !req.Replace && j.ask.term != nil && j.inFleet(name) {
 		// A machine rejoining after a wipe: offer to take its place.
 		fmt.Fprint(j.out, "\n"+box("! "+name+" is already in the fleet", []string{
@@ -393,13 +424,15 @@ func (j joiner) join() error {
 	}
 	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
 
-	identity, err := os.ReadFile(j.identity)
-	if err != nil {
-		return fmt.Errorf("your SSH key %s (--identity): %v", j.identity, err)
-	}
-	hostKey, err := onboard.Decrypt(resp.HostKey, identity)
-	if err != nil {
-		return fmt.Errorf("cannot open %s's host key with %s: %v (is it in secrets/admins.nix?)", name, j.identity, err)
+	hostKey := resp.HostKeyPlain
+	if j.local == "" {
+		identity, err := os.ReadFile(j.identity)
+		if err != nil {
+			return fmt.Errorf("your SSH key %s (--identity): %v", j.identity, err)
+		}
+		if hostKey, err = onboard.Decrypt(resp.HostKey, identity); err != nil {
+			return fmt.Errorf("cannot open %s's host key with %s: %v (is it in secrets/admins.nix?)", name, j.identity, err)
+		}
 	}
 	if pub, err := onboard.PublicOf(hostKey); err != nil || pub != resp.HostKeyPub {
 		return fmt.Errorf("%s's host key does not match its host-key.pub", name)
@@ -411,7 +444,11 @@ func (j joiner) join() error {
 	}
 	defer os.RemoveAll(tmp)
 	repo := filepath.Join(tmp, "fleet")
-	if _, err := j.run.Run(nil, "git", "clone", "--quiet", resp.Repo, repo); err != nil {
+	from := resp.Repo
+	if j.repoDir != "" {
+		from = j.repoDir // the hub's clone, on this machine
+	}
+	if _, err := j.run.Run(nil, "git", "clone", "--quiet", from, repo); err != nil {
 		return fmt.Errorf("cloning the fleet repo: %v", err)
 	}
 	files := filepath.Join(tmp, "files")
@@ -570,7 +607,14 @@ const installKey = "/root/vex-install-key"
 // kexec first, then the key and the substituter, then the rest.
 func (j joiner) install(name, flake, files, hardware string, hostKey []byte, resp hub.MachineResponse) error {
 	anywhere := func(args ...string) error {
-		return j.run.Stream("nix", append([]string{"run", "github:nix-community/nixos-anywhere", "--", "--flake", flake}, append(args, j.target)...)...)
+		args = append(append([]string{"--flake", flake}, args...), j.target)
+		if j.local != "" {
+			args = append([]string{"-i", j.identity}, args...)
+		}
+		if _, err := exec.LookPath("nixos-anywhere"); err == nil {
+			return j.run.Stream("nixos-anywhere", args...)
+		}
+		return j.run.Stream("nix", append([]string{"run", "github:nix-community/nixos-anywhere", "--"}, args...)...)
 	}
 	rest := []string{"--extra-files", files, "--generate-hardware-config", "nixos-generate-config", hardware, "--build-on", "remote"}
 	sub := ""
@@ -603,7 +647,11 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 	script := "set -e; umask 077; cat > " + installKey + "; mkdir -p ~/.config/nix ~/.ssh; " +
 		"printf 'Host %s\\n  BatchMode yes\\n  ConnectTimeout 15\\n' " + resp.ServerAddrs[0] + " >> ~/.ssh/config; " +
 		"echo 'extra-substituters = " + sub + "' >> ~/.config/nix/nix.conf"
-	if _, err := j.run.Run(hostKey, "ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30", rootAt(j.target), script); err != nil {
+	opts := []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30"}
+	if j.local != "" {
+		opts = append(opts, "-i", j.identity, "-o", "IdentitiesOnly=yes")
+	}
+	if _, err := j.run.Run(hostKey, "ssh", append(opts, rootAt(j.target), script)...); err != nil {
 		return fmt.Errorf("setting up the installer: %v", err)
 	}
 	j.ui.done("boot", "Installer booted", "")

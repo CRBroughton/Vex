@@ -376,6 +376,7 @@ in
             pkgs.git
             pkgs.openssh
             config.nix.package # evaluates secrets/secrets.nix for new machines
+            pkgs.nixos-anywhere # machines added from the dashboard install from here
           ];
           environment = {
             HOME = "/var/lib/vex";
@@ -407,6 +408,9 @@ in
             RuntimeDirectoryMode = "0750";
             Restart = "always";
             RestartSec = 5;
+            # A machine being installed from the dashboard (vex join, run by
+            # the hub) keeps installing when the hub restarts, e.g. on deploy.
+            KillMode = "process";
           };
         };
 

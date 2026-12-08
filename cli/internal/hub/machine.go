@@ -39,6 +39,10 @@ type MachineRequest struct {
 	// Replace: a machine of this name is in the fleet; take it out in
 	// the same commit (vex join --replace, after a wipe).
 	Replace bool `json:"replace,omitempty"`
+	// PlainKey: answer with the host key itself, not only encrypted to the
+	// admins. For a join run by the hub on the server (vex serve drops it
+	// from requests that come in over SSH).
+	PlainKey bool `json:"plainKey,omitempty"`
 }
 
 // NewUser is someone new the machine is for: they get users/<name>/vex.json
@@ -50,11 +54,12 @@ type NewUser struct {
 
 // MachineResponse is the new machine's commit and host key, or why not.
 type MachineResponse struct {
-	Rev        string `json:"rev,omitempty"`
-	HostKeyPub string `json:"hostKeyPub,omitempty"`
-	HostKey    []byte `json:"hostKey,omitempty"` // secrets/hosts/<name>.age: for admins
-	Tailscale  string `json:"tailscale,omitempty"`
-	Repo       string `json:"repo,omitempty"`
+	Rev          string `json:"rev,omitempty"`
+	HostKeyPub   string `json:"hostKeyPub,omitempty"`
+	HostKey      []byte `json:"hostKey,omitempty"`      // secrets/hosts/<name>.age: for admins
+	HostKeyPlain []byte `json:"hostKeyPlain,omitempty"` // when PlainKey was asked
+	Tailscale    string `json:"tailscale,omitempty"`
+	Repo         string `json:"repo,omitempty"`
 	// The server's store over SSH, for the install (vex.server.cache.sshKeys):
 	// its name, host key, and addresses a machine off the tailnet can reach.
 	Server      string   `json:"server,omitempty"`
@@ -492,7 +497,8 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	}
 	return MachineResponse{
 		HostKeyPub: key.Public, HostKey: mustRead(dir, "secrets/hosts/"+req.Name+".age"),
-		Tailscale: ts, Repo: h.RepoURL,
+		HostKeyPlain: plainKey(req, key.Private),
+		Tailscale:    ts, Repo: h.RepoURL,
 	}, written, nil
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/CRBroughton/vex/cli/internal/hub"
 	"github.com/CRBroughton/vex/cli/internal/onboard"
 )
 
@@ -38,6 +39,26 @@ type ui struct {
 	// onStep hears each step as it starts, and onFail the one an error
 	// stopped: vex join tells the hub, for the dashboard.
 	onStep, onFail func(title string)
+	// stateFile gets the steps as JSON on every change, for the
+	// dashboard to show a join the hub runs (vex join --state-file).
+	stateFile string
+}
+
+var stateNames = [...]string{"pending", "active", "done", "skipped", "failed"}
+
+// save writes the steps to stateFile; callers hold u.mu.
+func (u *ui) save(finished bool, err error) {
+	if u.stateFile == "" {
+		return
+	}
+	st := hub.JoinState{Finished: finished}
+	if err != nil {
+		st.Error = err.Error()
+	}
+	for _, s := range u.steps {
+		st.Steps = append(st.Steps, hub.JoinStep{Title: s.title, State: stateNames[s.state], Note: s.note, Start: s.start, End: s.end})
+	}
+	_ = hub.WriteJoinState(u.stateFile, st)
 }
 
 type stepState int
@@ -162,6 +183,7 @@ func (u *ui) plan(steps ...[2]string) {
 		u.steps = append(u.steps, &uiStep{key: s[0], title: s[1]})
 	}
 	started = u.next()
+	u.save(false, nil)
 	if u.live {
 		fmt.Fprintln(u.out)
 		u.redraw()
@@ -242,6 +264,7 @@ func (u *ui) finishStep(key string, state stepState, title, note string) {
 		fmt.Fprintln(u.out, u.stepLine(s, 0))
 	}
 	started = u.next()
+	u.save(false, nil)
 	if u.live {
 		u.redraw()
 	}
@@ -266,6 +289,7 @@ func (u *ui) drop(key string) {
 		}
 	}
 	started = u.next()
+	u.save(false, nil)
 }
 
 func (u *ui) retitle(key, title string) {
@@ -274,6 +298,7 @@ func (u *ui) retitle(key, title string) {
 	if s := u.find(key); s != nil {
 		s.title = title
 	}
+	u.save(false, nil)
 }
 
 func clock(d time.Duration) string {
@@ -430,6 +455,7 @@ func (u *ui) finish(err error) {
 		}
 	}
 	u.tail = ""
+	u.save(true, err)
 	u.redraw()
 	if u.log == nil {
 		return

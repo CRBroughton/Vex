@@ -15,6 +15,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/catalog"
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
+	"github.com/CRBroughton/vex/cli/internal/hub"
 )
 
 // Snapshot is everything one frame shows.
@@ -30,6 +31,14 @@ type Deps struct {
 	Edit   func(fleet.Edit) (rev string, err error)
 	Person *access.Person
 	Every  time.Duration // refresh interval
+
+	// Adding machines (n, admins); Join nil: this server cannot.
+	Probe      func(target string) (hub.ProbeResponse, error)
+	Join       func(hub.JoinRequest) error // Person and Author are filled in
+	JoinState  func(name string) (hub.JoinState, []string, error)
+	InstallKey string   // the line a machine lets in for the server
+	Server     string   // this server's name, for commands shown
+	Kinds      []Choice // what a machine can be
 }
 
 const (
@@ -63,6 +72,7 @@ type Model struct {
 	choose  *choice  // this machine, or all of its user's?
 	input   *prompt  // a one-line answer
 	help    bool
+	join    *joinForm // adding a machine
 
 	flash    string
 	flashErr bool
@@ -140,11 +150,13 @@ func (m Model) spin() (Model, tea.Cmd) {
 	if m.spinning {
 		return m, nil
 	}
+	busy := m.joinBusy()
 	for _, h := range m.hosts() {
-		if active(h.State) {
-			m.spinning = true
-			return m, tea.Tick(spinEvery, func(time.Time) tea.Msg { return spinMsg{} })
-		}
+		busy = busy || active(h.State)
+	}
+	if busy {
+		m.spinning = true
+		return m, tea.Tick(spinEvery, func(time.Time) tea.Msg { return spinMsg{} })
 	}
 	return m, nil
 }
@@ -192,8 +204,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
+	case probeDoneMsg, joinStartedMsg:
+		m = m.joinUpdate(msg)
+		return m.spin()
 	case tickMsg:
 		m.snap = m.deps.Load()
+		m = m.joinUpdate(msg)
 		m, spin := m.spin()
 		return m, tea.Batch(m.tick(), spin)
 	case spinMsg:
@@ -223,6 +239,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	if key == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if m.join != nil && m.join.open {
+		return m.joinKey(k)
 	}
 	if m.input != nil {
 		return m.inputKey(k)
@@ -256,6 +275,8 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.help = true
 	case "r":
 		m.snap = m.deps.Load()
+	case "n":
+		return m.startJoin()
 	case "tab":
 		m.focus = (m.focus + 1) % 3
 		m.scroll = 0

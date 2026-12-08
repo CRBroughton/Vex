@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sync"
@@ -40,9 +41,15 @@ type Hub struct {
 	Log      *log.Logger
 	Now      func() time.Time // for tests
 	Name     string           // this machine's name in the fleet; empty: its host name
+	// Exe is the vex binary the dashboard's joins run (vex join on the
+	// server); empty: the dashboard cannot add machines.
+	Exe     string
+	Command func(name string, args ...string) *exec.Cmd // for tests; nil: exec.Command
 
 	mu      sync.Mutex
 	builder *Builder
+	joinMu  sync.Mutex
+	joins   map[string]bool // names being joined now
 }
 
 // hostName is the machine the hub runs on.

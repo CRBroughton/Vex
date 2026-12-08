@@ -41,10 +41,45 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 			return resp.Rev, nil
 		},
 	}
+	if p.Admin() {
+		addJoin(&deps, cfg, p)
+	}
 	prog := tea.NewProgram(tui.New(deps), tea.WithAltScreen(), tea.WithInput(os.Stdin), tea.WithOutput(os.Stdout))
 	if _, err := prog.Run(); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// addJoin lets an admin add machines from the dashboard: the hub looks at
+// the machine and runs vex join on the server, with its install key.
+func addJoin(d *tui.Deps, cfg serveConfig, p *access.Person) {
+	key, err := cfg.store.InstallKeyPub()
+	if err != nil {
+		return // the hub has none: it cannot install
+	}
+	d.InstallKey = key
+	d.Server, _ = os.Hostname()
+	for _, o := range kindOptions {
+		d.Kinds = append(d.Kinds, tui.Choice{Value: o.value, Desc: o.desc})
+	}
+	d.Probe = func(target string) (hub.ProbeResponse, error) {
+		resp, err := hub.SendProbe(cfg.socket, hub.ProbeRequest{Target: target})
+		if err == nil && resp.Error != "" && !resp.NoAccess {
+			err = errors.New(resp.Error)
+		}
+		return resp, err
+	}
+	d.Join = func(req hub.JoinRequest) error {
+		req.Person, req.Author = p.Name, p.Author()
+		resp, err := hub.SendJoin(cfg.socket, req)
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		return err
+	}
+	d.JoinState = func(name string) (hub.JoinState, []string, error) {
+		return cfg.store.Join(name, 40)
+	}
 }

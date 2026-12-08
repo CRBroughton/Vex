@@ -32,11 +32,20 @@ type fakeJoin struct {
 	progress    []string // steps sent to the hub
 	installer   string   // the script run on the installer, and its stdin
 	installerIn []byte
+	local       int // server commands run here as vex serve (a join the hub runs)
+	cloned      string
 }
 
 func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error) {
 	cmd := name + " " + strings.Join(args, " ")
 	f.ran = append(f.ran, cmd)
+	if command, ok := strings.CutPrefix(args[0], "SSH_ORIGINAL_COMMAND="); name == "env" && ok {
+		if strings.Join(args[1:], " ") != "/run/vex serve --as=craig" {
+			f.t.Errorf("not vex serve as craig: %s", cmd)
+		}
+		f.local++
+		return f.Run(stdin, "ssh", "vex@server", command)
+	}
 	switch {
 	case name == "ssh" && strings.HasSuffix(cmd, "vex@server whoami"):
 		return []byte(f.whoami), nil
@@ -56,6 +65,9 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 		enc, _ := onboard.Encrypt(key.Private, []string{f.admin.Public})
 		r := hub.MachineResponse{Rev: "abc1234def", HostKeyPub: key.Public, HostKey: enc,
 			Tailscale: "a single-use key for " + f.asked.Name, Repo: "git@example.com:fleet.git"}
+		if f.asked.PlainKey {
+			r.HostKeyPlain = key.Private
+		}
 		if f.cache {
 			r.Server, r.ServerKey, r.ServerAddrs = "vex-server", "ssh-ed25519 AAAASERVER", []string{"206.189.25.183"}
 			r.CacheNow = f.cacheNow
@@ -75,6 +87,7 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 		f.installer, f.installerIn = args[len(args)-1], stdin
 		return nil, nil
 	case name == "git" && args[0] == "clone":
+		f.cloned = args[len(args)-2]
 		return nil, os.MkdirAll(filepath.Join(args[len(args)-1], "hosts", f.asked.Name), 0o755)
 	}
 	return nil, fmt.Errorf("unexpected: %s", cmd)
@@ -276,5 +289,53 @@ func TestJoinTellsTheDashboard(t *testing.T) {
 	}
 	if strings.Join(f.progress, "|") != strings.Join(want, "|") {
 		t.Fatalf("progress:\n%s", strings.Join(f.progress, "\n"))
+	}
+}
+
+// The dashboard's join: the hub runs vex join on the server, as the admin
+// who asked, through vex serve; the server's install key reaches the
+// machine, and the host key comes back as it is.
+func TestJoinRunByTheHub(t *testing.T) {
+	f, _ := newFakeJoin(t)
+	f.cache, f.cacheNow = true, true
+	install := filepath.Join(t.TempDir(), "install-key")
+	state := filepath.Join(t.TempDir(), "desk.json")
+	var out strings.Builder
+	u := newUI(&out)
+	u.stateFile = state
+	j := joiner{run: f, ask: asker{in: bufio.NewReader(strings.NewReader("")), out: &out}, out: &out, ui: u,
+		server: "vex@server", target: "root@10.0.0.9", identity: install, wait: time.Second,
+		local: "craig", exe: "/run/vex", repoDir: "/var/lib/vex/repo",
+		flags: map[string]string{"name": "desk", "user": "craig", "kind": "desktop", "disk": "/dev/nvme0n1", "wipe": "desk"}}
+	err := j.join()
+	u.finish(err)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if f.local == 0 || !f.asked.PlainKey || f.cloned != "/var/lib/vex/repo" {
+		t.Fatalf("local %d, plain key %v, cloned %q", f.local, f.asked.PlainKey, f.cloned)
+	}
+	for _, r := range f.ran {
+		if strings.HasPrefix(r, "ssh ") && strings.Contains(r, "root@10.0.0.9") && !strings.Contains(r, "-i "+install) {
+			t.Errorf("not with the install key: %s", r)
+		}
+		if strings.Contains(r, "nixos-anywhere") && !strings.Contains(r, "-i "+install) {
+			t.Errorf("nixos-anywhere without the install key: %s", r)
+		}
+		if strings.Contains(r, "ConnectTimeout=15 vex@server") {
+			t.Errorf("went over SSH to the server it runs on: %s", r)
+		}
+	}
+	b, _ := os.ReadFile(state)
+	var st hub.JoinState
+	if err := json.Unmarshal(b, &st); err != nil || !st.Finished || st.Error != "" {
+		t.Fatalf("state: %v %s", err, b)
+	}
+	var titles []string
+	for _, s := range st.Steps {
+		titles = append(titles, s.State+" "+s.Title)
+	}
+	if got := strings.Join(titles, "; "); got != "done Added to fleet; done Installer booted; done NixOS installed; done Hardware config committed; done Reporting, up to date" {
+		t.Fatalf("steps: %s", got)
 	}
 }
