@@ -60,6 +60,26 @@ type View struct {
 	Builder  *hub.Builder
 	Hosts    []*Host
 	Events   []hub.Event
+	// Update is the fleet update waiting for an OK; nil: none.
+	Update *hub.PendingUpdate
+	// UpdateError is why the last check for updates failed; "": it did not.
+	UpdateError string
+}
+
+// UpdateBadge says what about fleet updates needs someone: an update
+// waiting, or a check that failed; "" nothing.
+func (v *View) UpdateBadge() (text string, failed bool) {
+	switch {
+	case v.Update != nil:
+		var names []string
+		for _, c := range v.Update.Changes {
+			names = append(names, c.Input)
+		}
+		return "update waiting: " + strings.Join(names, ", "), false
+	case v.UpdateError != "":
+		return "checking for updates failed", true
+	}
+	return "", false
 }
 
 // Message is a commit's subject, or "".
@@ -112,6 +132,8 @@ func Build(src Source, now time.Time) *View {
 	}
 	f, _ := fleet.Load(src.Store.RepoDir())
 	pins := hub.ReadPins(src.Store.RepoDir())
+	us := src.Store.Updates()
+	v.Update, v.UpdateError = us.Pending, us.CheckError
 	if f != nil {
 		for h := range f.Hosts {
 			names[h] = true

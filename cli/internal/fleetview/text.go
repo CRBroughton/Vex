@@ -31,6 +31,13 @@ func (v *View) WriteStatus(w io.Writer) {
 			fmt.Fprintf(w, "build  idle, checked %s\n", v.Ago(b.CheckedAt))
 		}
 	}
+	if text, failed := v.UpdateBadge(); text != "" {
+		how := "updates apply applies it"
+		if failed {
+			how = "updates says why"
+		}
+		fmt.Fprintf(w, "%s (%s)\n", text, how)
+	}
 	fmt.Fprintln(w)
 	width := 4
 	for _, h := range v.Hosts {

@@ -106,3 +106,29 @@ func TestUpdatesOnlyAdmins(t *testing.T) {
 		t.Fatalf("%+v", *sent)
 	}
 }
+
+func TestUpdateBadge(t *testing.T) {
+	h := newHarness(t, admin)
+	if strings.Contains(h.screen(t), "update waiting") {
+		t.Fatal("badge with nothing waiting")
+	}
+	h.m.snap.View.Update = &hub.PendingUpdate{Changes: []hub.InputChange{{Input: "nixpkgs"}, {Input: "vex"}}}
+	if s := h.screen(t); !strings.Contains(s, "⬆ update waiting: nixpkgs, vex · u") {
+		t.Fatalf("%s", s)
+	}
+	h.m.snap.View.Update, h.m.snap.View.UpdateError = nil, "nix flake update: error: unable to download"
+	if s := h.screen(t); !strings.Contains(s, "✘ checking for updates failed · u") {
+		t.Fatalf("%s", s)
+	}
+	var b strings.Builder
+	h.m.snap.View.WriteStatus(&b)
+	if !strings.Contains(b.String(), "checking for updates failed (updates says why)") {
+		t.Fatal(b.String())
+	}
+	h.m.snap.View.Update = &hub.PendingUpdate{Changes: []hub.InputChange{{Input: "vex"}}}
+	b.Reset()
+	h.m.snap.View.WriteStatus(&b)
+	if !strings.Contains(b.String(), "update waiting: vex (updates apply applies it)") {
+		t.Fatal(b.String())
+	}
+}

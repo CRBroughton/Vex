@@ -97,6 +97,11 @@ func (m Model) View() string {
 	leftW := min(max(m.w*34/100, 32), 50)
 	rightW := m.w - leftW
 	fleetH := 5
+	if m.snap.View != nil {
+		if text, _ := m.snap.View.UpdateBadge(); text != "" {
+			fleetH = 6
+		}
+	}
 
 	left := lipgloss.JoinVertical(lipgloss.Left,
 		box(" Fleet ", m.fleetLines(leftW-3), leftW, fleetH, false),
@@ -138,7 +143,16 @@ func (m Model) fleetLines(w int) []string {
 			summary += " " + stateStyle(s).Render(fmt.Sprintf("%s%d", s.Symbol(), counts[s]))
 		}
 	}
-	return []string{main, build, summary}
+	lines := []string{main, build, summary}
+	if text, failed := v.UpdateBadge(); text != "" {
+		style := yellow
+		mark := "⬆ "
+		if failed {
+			style, mark = red, "✘ "
+		}
+		lines = append(lines, style.Render(mark+text)+dim.Render(" · u"))
+	}
+	return lines
 }
 
 func (m Model) hostLines(w, n int) []string {
