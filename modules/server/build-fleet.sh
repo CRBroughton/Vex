@@ -162,14 +162,32 @@ preview() {
       continue
     fi
     cur=$(readlink -f "$roots/$host/$cur")
-    diff=$(nix store diff-closures "$cur" "$new" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | head -n 300 | jq -R . | jq -s .)
+    if [ "$cur" = "$new" ]; then
+      phost "$host" built "" '{"packages": 0, "sizeDelta": 0, "reboot": false}'
+      continue
+    fi
+    # diff-closures names version and size changes; a package rebuilt at the
+    # same version and size (e.g. vex itself) only shows as a new store path.
+    nix path-info -r "$cur" 2>/dev/null | sort >"$plog/cur.paths" || true
+    nix path-info -r "$new" 2>/dev/null | sort >"$plog/new.paths" || true
+    comm -13 "$plog/cur.paths" "$plog/new.paths" | sed -E 's|^/nix/store/[a-z0-9]{32}-||' | sort -u >"$plog/changed"
+    {
+      nix store diff-closures "$cur" "$new" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' || true
+      if [ -s "$plog/changed" ]; then
+        echo ""
+        echo "New store paths ($(wc -l <"$plog/changed")):"
+        sed 's/^/  /' "$plog/changed"
+      fi
+    } >"$plog/diff.all"
+    head -n 400 "$plog/diff.all" >"$plog/diff"
+    diff=$(jq -R . <"$plog/diff" | jq -s .)
     size() { nix path-info -S "$1" 2>/dev/null | awk '{print $2}' | grep . || echo 0; }
     reboot=false
     if [ "$(readlink -f "$cur/kernel" 2>/dev/null)" != "$(readlink -f "$new/kernel" 2>/dev/null)" ]; then
       reboot=true
     fi
     phost "$host" built "" "$(jq -n --argjson d "$diff" --argjson s "$(($(size "$new") - $(size "$cur")))" --argjson r "$reboot" \
-      '{diff: $d, packages: ($d | length), sizeDelta: $s, reboot: $r}')"
+      --argjson n "$(wc -l <"$plog/changed")" '{diff: $d, packages: $n, sizeDelta: $s, reboot: $r}')"
   done < <(jq -r '.[]' <<<"$names")
   pupdate --arg at "$(now)" '.running = false | .finishedAt = $at'
   echo "vex: previewed ${prev:0:12}"

@@ -541,7 +541,7 @@ func serveUpdates(cfg serveConfig, p *access.Person, args []string, stdout, stde
 					if h.Result == "built" && !h.New && h.Packages == 0 && h.SizeDelta == 0 {
 						line += ", no change"
 					} else if h.Result == "built" && !h.New {
-						line += fmt.Sprintf(", %d packages change", h.Packages)
+						line += fmt.Sprintf(", %d store paths change", h.Packages)
 						if h.Reboot {
 							line += ", needs a reboot"
 						}

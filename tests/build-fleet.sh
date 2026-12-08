@@ -204,7 +204,8 @@ grep -q "vex: previewed ${upd:0:12}" <<<"$out" || fail "no preview: $out"
 p=$(cat "$tmp/state/preview.json")
 jq -e --arg r "$upd" '.rev == $r and (.running | not) and .finishedAt != null
   and .hosts.good.result == "built" and (.hosts.good.diff | type) == "array" and (.hosts.good.sizeDelta | type) == "number"
-  and .hosts.good.reboot == false
+  and .hosts.good.reboot == false and .hosts.good.packages == 1
+  and (.hosts.good.diff | join("\n") | test("New store paths \\(1\\):\n  good"))
   and .hosts.bad.result == "failed" and (.hosts.bad.log | join("\n") | test("kaboom"))
   and .hosts.broken.result == "failed" and .hosts.arm.result == "skipped"' <<<"$p" >/dev/null || fail "preview.json: $p"
 pass "a preview builds every host at the update and publishes nothing"

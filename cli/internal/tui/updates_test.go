@@ -148,7 +148,7 @@ func TestUpdatePreviewRows(t *testing.T) {
 	h.press("r") // refresh is the tick's job; reopen instead
 	h.press("esc", "u")
 	s := h.screen(t)
-	for _, want := range []string{"Builds on 1 of 2: applying it leaves laptop where they are", "desk    ✔ built   41 packages  +12.0 MB  needs a reboot",
+	for _, want := range []string{"Builds on 1 of 2: applying it leaves laptop where they are", "desk    ✔ built   41 store paths change  +12.0 MB  needs a reboot",
 		"laptop  ✘ failed  error: option 'vex.desktop.foo' does not exist", "server  held: the update passes it by"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("no %q:\n%s", want, s)

@@ -511,7 +511,7 @@ func (m Model) previewLines(w int, rows []string) []string {
 			case h.Packages == 0 && h.SizeDelta == 0:
 				line += "  no change"
 			default:
-				line += fmt.Sprintf("  %d packages  %s", h.Packages, signedSize(h.SizeDelta))
+				line += fmt.Sprintf("  %d store paths change  %s", h.Packages, signedSize(h.SizeDelta))
 			}
 			if h.Reboot {
 				line += "  " + yellow.Render("needs a reboot")
@@ -582,7 +582,7 @@ func (m Model) diffLines() []string {
 		if len(h.Diff) == 0 {
 			return []string{u.diff + ": no package changes."}
 		}
-		head := fmt.Sprintf("%d packages change, %s", h.Packages, signedSize(h.SizeDelta))
+		head := fmt.Sprintf("%d store paths change, %s", h.Packages, signedSize(h.SizeDelta))
 		if h.Reboot {
 			head += "; new kernel: needs a reboot"
 		}

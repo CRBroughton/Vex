@@ -799,9 +799,9 @@ type PreviewHost struct {
 	Result    string   `json:"result"` // building, built, failed, skipped (another system), held
 	Log       []string `json:"log,omitempty"`
 	Diff      []string `json:"diff,omitempty"` // nix store diff-closures
-	Packages  int      `json:"packages"`
-	SizeDelta int64    `json:"sizeDelta"` // bytes, of the whole closure
-	Reboot    bool     `json:"reboot"`    // its kernel changes
+	Packages  int      `json:"packages"`       // store paths new in its closure
+	SizeDelta int64    `json:"sizeDelta"`      // bytes, of the whole closure
+	Reboot    bool     `json:"reboot"`         // its kernel changes
 	New       bool     `json:"new,omitempty"`
 }
 
