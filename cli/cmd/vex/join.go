@@ -655,9 +655,12 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 	// The installer has a new host key of its own: no known_hosts for it.
 	// BatchMode: if the server refused the key, ssh would wait for a password
 	// and stall the install; refused, nix moves on to the next substituter.
+	// The installer's store is in RAM: with 2 GB, its daemon's automatic GC
+	// (min-free) deletes paths the install has copied but not yet used.
 	script := "set -e; umask 077; cat > " + installKey + "; mkdir -p ~/.config/nix ~/.ssh; " +
 		"printf 'Host %s\\n  BatchMode yes\\n  ConnectTimeout 15\\n' " + resp.ServerAddrs[0] + " >> ~/.ssh/config; " +
-		"echo 'extra-substituters = " + sub + "' >> ~/.config/nix/nix.conf"
+		"echo 'extra-substituters = " + sub + "' >> ~/.config/nix/nix.conf; " +
+		"systemctl set-environment NIX_CONFIG='min-free = 0' && systemctl restart nix-daemon.service"
 	opts := []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30"}
 	if j.local != "" {
 		opts = append(opts, "-i", j.identity, "-o", "IdentitiesOnly=yes")

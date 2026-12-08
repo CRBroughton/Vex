@@ -238,6 +238,9 @@ func TestJoinInstallsFromTheCache(t *testing.T) {
 	if !strings.Contains(f.installer, "Host %s\\n  BatchMode yes") || !strings.Contains(f.installer, " 206.189.25.183 >> ~/.ssh/config") {
 		t.Fatalf("no BatchMode for the server: %s", f.installer)
 	}
+	if !strings.Contains(f.installer, "NIX_CONFIG='min-free = 0'") {
+		t.Fatalf("the installer may garbage-collect: %s", f.installer)
+	}
 	if !strings.Contains(f.installer, want) {
 		t.Fatalf("installer script:\n%s\nwant %s", f.installer, want)
 	}
