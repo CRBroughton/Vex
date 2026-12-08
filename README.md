@@ -415,6 +415,17 @@ vex.tailscale = {
 };
 ```
 
+### SSH (`vex.ssh`) — VexOS only
+
+Every machine runs an SSH server that takes keys only: no passwords, and root by key alone (vex join and admins use it). On by default.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.ssh.enable` | bool | `true` | Run the SSH server. |
+| `vex.ssh.passwordLogin` | bool | `false` | Accept passwords and keyboard-interactive logins. |
+| `vex.ssh.rootLogin` | `"keys"` or `"no"` | `"keys"` | Whether root may log in (by key only). |
+| `vex.ssh.openFirewall` | bool | `true` | Open the SSH port to every network, not just the tailnet. |
+
 ### Optional Modules — opt-in
 
 Heavier modules — the `vex.ai` assistant, the `vex.media` media server, and the fleet `vex.server` and `vex.agent` — are marked optional in their manifests and are not auto-imported. See [`modules/README.md`](modules/README.md) for how modules are laid out, each optional module's options, and how to opt in.

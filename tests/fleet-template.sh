@@ -84,6 +84,13 @@ for h in server desktop; do
 done
 pass "every machine's host key may fetch from the server's store (installs)"
 
+for h in server desktop; do
+  ssh=$(nix eval --json .#nixosConfigurations.$h.config.services.openssh --apply 'o: { inherit (o) enable; inherit (o.settings) PasswordAuthentication KbdInteractiveAuthentication PermitRootLogin; }' \
+    --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+  [ "$ssh" = '{"KbdInteractiveAuthentication":false,"PasswordAuthentication":false,"PermitRootLogin":"prohibit-password","enable":true}' ] || fail "$h ssh: $ssh"
+done
+pass "every machine runs ssh with keys only: no passwords, root by key"
+
 # A machine is its directory: no flake.nix edit, and no hardware.nix until
 # the install writes one.
 mkdir hosts/laptop

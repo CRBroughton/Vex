@@ -1,0 +1,45 @@
+{
+  "name": "ssh",
+  "description": "SSH server, keys only",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.openssh.enable",
+    "services.openssh.openFirewall",
+    "services.openssh.settings.PasswordAuthentication",
+    "services.openssh.settings.KbdInteractiveAuthentication",
+    "services.openssh.settings.PermitRootLogin"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": true,
+        "description": "Whether to run the SSH server, keys only. Every fleet machine runs it:\nvex join installs over it and admins reach machines with it.",
+        "type": "boolean"
+      },
+      "openFirewall": {
+        "default": true,
+        "description": "Whether to open the SSH port to every network, not just the tailnet.",
+        "type": "boolean"
+      },
+      "passwordLogin": {
+        "default": false,
+        "description": "Whether SSH accepts passwords (and keyboard-interactive logins). Off:\na machine on the internet gets password guesses all day.",
+        "type": "boolean"
+      },
+      "rootLogin": {
+        "default": "keys",
+        "description": "Whether root may log in over SSH: \"keys\" (by key only; vex join and\nadmins use it) or \"no\".",
+        "enum": [
+          "keys",
+          "no"
+        ]
+      }
+    },
+    "type": "object"
+  }
+}
