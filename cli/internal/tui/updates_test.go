@@ -1,0 +1,108 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CRBroughton/vex/cli/internal/access"
+	"github.com/CRBroughton/vex/cli/internal/hub"
+)
+
+func updatesHarness(t *testing.T, as *access.Person) (*harness, *UpdatesInfo, *[]hub.UpdatesRequest) {
+	h := newHarness(t, as)
+	info := &UpdatesInfo{Settings: hub.DefaultUpdates, Inputs: []string{"home-manager", "vex"},
+		Next: time.Now().Add(50 * time.Hour)}
+	var sent []hub.UpdatesRequest
+	h.m.deps.Updates = func() UpdatesInfo { return *info }
+	h.m.deps.UpdatesOp = func(r hub.UpdatesRequest) (hub.EditResponse, error) {
+		sent = append(sent, r)
+		switch r.Op {
+		case "check":
+			info.State.Pending = &hub.PendingUpdate{Found: time.Now(), By: "ada", Changes: []hub.InputChange{
+				{Input: "nixpkgs", From: "e1f2a3b", To: "9c8d7e6", FromTime: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), ToTime: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)}}}
+			return hub.EditResponse{Message: "an update was found: nixpkgs"}, nil
+		case "settings":
+			info.Settings = *r.Settings
+		case "apply":
+			info.State.Pending = nil
+		}
+		return hub.EditResponse{Rev: "abc1234def"}, nil
+	}
+	return h, info, &sent
+}
+
+func TestUpdatesSettings(t *testing.T) {
+	h, _, sent := updatesHarness(t, admin)
+	h.press("u")
+	s := h.screen(t)
+	for _, want := range []string{"Fleet updates", "◂ week ▸", "◂ Sunday ▸", "◂ 03:00 ▸", "[x] home-manager", "all inputs", "◂ wait for my OK", "Next check"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("no %q:\n%s", want, s)
+		}
+	}
+	// Every month on the 2nd at 04:00, only vex, applied by itself.
+	h.press("right")
+	if !strings.Contains(h.screen(t), "the 1st of the month") {
+		t.Fatal(h.screen(t))
+	}
+	h.press("down", "right", "down", "right", "right", "down", " ", "down", "down", "right")
+	if s := h.screen(t); !strings.Contains(s, "Not saved") || !strings.Contains(s, "[ ] home-manager") || !strings.Contains(s, "apply it by itself") {
+		t.Fatalf("%s", s)
+	}
+	h.press("esc") // unsaved: esc drops
+	if h.m.updates != nil {
+		t.Fatal("still open")
+	}
+	h.press("u", "right", "down", "right", "down", "right", "right", "down", " ", "down", "down", "right", "s")
+	want := hub.UpdateSettings{Every: "month", Date: 2, At: "04:00", Inputs: []string{"vex"}, Then: "apply", Day: "sunday"}
+	if len(*sent) != 1 || (*sent)[0].Op != "settings" {
+		t.Fatalf("%+v", *sent)
+	}
+	got := *(*sent)[0].Settings
+	if got.Every != want.Every || got.Date != want.Date || got.At != want.At || strings.Join(got.Inputs, ",") != "vex" || got.Then != want.Then {
+		t.Fatalf("%+v", got)
+	}
+	if s := h.screen(t); !strings.Contains(s, "saved: check for updates on the 2nd of every month at 04:00") || strings.Contains(s, "Not saved") {
+		t.Fatalf("%s", s)
+	}
+	// Both inputs back on is all of them.
+	h.press("up", "up", " ")
+	if h.m.updates.draft.Inputs != nil {
+		t.Fatalf("%v", h.m.updates.draft.Inputs)
+	}
+}
+
+func TestUpdatesCheckAndApply(t *testing.T) {
+	h, _, sent := updatesHarness(t, admin)
+	h.press("u", "A")
+	if !strings.Contains(h.screen(t), "no update is waiting") {
+		t.Fatal(h.screen(t))
+	}
+	h.press("U")
+	s := h.screen(t)
+	if !strings.Contains(s, "Waiting for your OK") || !strings.Contains(s, "nixpkgs 2026-11-30 → 2026-12-07 (e1f2a3b → 9c8d7e6)") || !strings.Contains(s, "an update was found") {
+		t.Fatalf("%s", s)
+	}
+	h.press("A")
+	if !strings.Contains(h.screen(t), "Apply the update (nixpkgs) to the whole fleet?") {
+		t.Fatal(h.screen(t))
+	}
+	h.press("y")
+	if (*sent)[1].Op != "apply" || strings.Contains(h.screen(t), "Waiting for your OK") || !strings.Contains(h.screen(t), "update applied (abc1234)") {
+		t.Fatalf("%+v\n%s", *sent, h.screen(t))
+	}
+}
+
+func TestUpdatesOnlyAdmins(t *testing.T) {
+	sam := &access.Person{Name: "sam", Hosts: []string{"desk"}}
+	h, _, sent := updatesHarness(t, sam)
+	h.press("u")
+	if !strings.Contains(h.screen(t), "◂ week ▸") {
+		t.Fatal("sam sees the settings")
+	}
+	h.press("right", "U", "s")
+	if len(*sent) != 0 || h.m.updates.draft.Every != "week" || !strings.Contains(h.screen(t), "only admins") {
+		t.Fatalf("%+v", *sent)
+	}
+}

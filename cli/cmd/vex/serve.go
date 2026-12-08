@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/tui"
 )
 
 const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the dashboard):
@@ -34,6 +36,9 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   revert <commit>                              (admins) a new commit undoing one, for the whole fleet
   retry                                        build the newest commit again
   commits                                      the fleet's newest commits
+  updates                                      when the server checks for updates, and any waiting
+  updates check | apply | drop                 (admins) check now; apply or drop the update waiting
+  updates set every=week day=sunday at=03:00 then=wait inputs=vex,…   (admins) change when and what
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
 
@@ -166,6 +171,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s; may change %s\n", p.Name, what)
 	case "list":
 		return serveList(cfg, p, words[1:], stdout, stderr)
+	case "updates":
+		return serveUpdates(cfg, p, words[1:], stdout, stderr)
 	case "hold", "release", "rollback", "revert", "retry", "commits":
 		return serveOps(cfg, p, words, stdout, stderr)
 	case "install-key":
@@ -475,6 +482,113 @@ func serveOps(cfg serveConfig, p *access.Person, words []string, stdout, stderr 
 	switch {
 	case resp.Rev != "":
 		fmt.Fprintf(stdout, "%s (%.7s): the server builds it, then the machine deploys it\n", req.Op, resp.Rev)
+	case resp.Message != "":
+		fmt.Fprintln(stdout, resp.Message)
+	}
+	return 0
+}
+
+func (c serveConfig) updates() tui.UpdatesInfo {
+	dir := c.store.RepoDir()
+	info := tui.UpdatesInfo{Settings: hub.ReadUpdateSettings(dir), State: c.store.Updates(), Inputs: hub.FlakeInputs(dir)}
+	info.Next = hub.NextCheck(info.Settings, info.State)
+	return info
+}
+
+func serveUpdates(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		info := cfg.updates()
+		s, st := info.Settings, info.State
+		fmt.Fprintf(stdout, "check for updates %s, then %s\n", s.Describe(), s.DescribeThen())
+		fmt.Fprintf(stdout, "inputs: %s (the flake has: %s)\n", s.DescribeInputs(), strings.Join(info.Inputs, ", "))
+		if !info.Next.IsZero() {
+			fmt.Fprintf(stdout, "next check: %s\n", info.Next.Format("Mon 2 Jan 15:04 MST"))
+		}
+		if !st.LastCheck.IsZero() {
+			fmt.Fprintf(stdout, "last check: %s", st.LastCheck.Local().Format("Mon 2 Jan 15:04"))
+			if st.CheckError != "" {
+				fmt.Fprintf(stdout, " (failed: %s)", strings.SplitN(st.CheckError, "\n", 2)[0])
+			}
+			fmt.Fprintln(stdout)
+		}
+		if pd := st.Pending; pd != nil {
+			fmt.Fprintln(stdout, "waiting for an OK (updates apply):")
+			for _, c := range pd.Changes {
+				fmt.Fprintln(stdout, "  "+c.Describe())
+			}
+		}
+		if a := st.Applied; a != nil {
+			fmt.Fprintf(stdout, "last applied: %s by %s (%.7s)\n", a.At.Local().Format("Mon 2 Jan 15:04"), a.By, a.Rev)
+		}
+		return 0
+	}
+	if !p.Admin() {
+		fmt.Fprintf(stderr, "error: %s may not change fleet updates (only admins, fleet.json)\n", p.Name)
+		return 1
+	}
+	req := hub.UpdatesRequest{Op: args[0], Author: p.Author()}
+	switch args[0] {
+	case "check", "apply", "drop":
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, "usage: updates "+args[0])
+			return 2
+		}
+	case "set":
+		s := cfg.updates().Settings
+		for _, kv := range args[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				fmt.Fprintf(stderr, "error: %q: want key=value\n", kv)
+				return 2
+			}
+			switch k {
+			case "every":
+				s.Every = v
+				if v == "week" && s.Day == "" {
+					s.Day = "sunday"
+				}
+				if v == "month" && s.Date == 0 {
+					s.Date = 1
+				}
+				if v != "never" && s.At == "" {
+					s.At = "03:00"
+				}
+			case "day":
+				if n, err := strconv.Atoi(v); err == nil {
+					s.Date = n
+				} else {
+					s.Day = strings.ToLower(v)
+				}
+			case "at":
+				s.At = v
+			case "then":
+				s.Then = v
+			case "inputs":
+				s.Inputs = nil
+				if v != "all" && v != "" {
+					s.Inputs = strings.Split(v, ",")
+				}
+			default:
+				fmt.Fprintf(stderr, "error: no setting %q (every, day, at, then, inputs)\n", k)
+				return 2
+			}
+		}
+		req.Op, req.Settings = "settings", &s
+	default:
+		fmt.Fprintln(stderr, "usage: updates [check | apply | drop | set key=value…]")
+		return 2
+	}
+	resp, err := hub.SendUpdates(cfg.socket, req)
+	if err == nil && resp.Error != "" {
+		err = errors.New(resp.Error)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	switch {
+	case resp.Rev != "":
+		fmt.Fprintf(stdout, "%s (%.7s)\n", map[string]string{"apply": "applied: the server builds it, then every machine deploys it", "set": "saved"}[args[0]], resp.Rev)
 	case resp.Message != "":
 		fmt.Fprintln(stdout, resp.Message)
 	}

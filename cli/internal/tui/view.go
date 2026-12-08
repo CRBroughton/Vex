@@ -193,6 +193,8 @@ func (m Model) mainBox(w, h int) string {
 		return box(" "+bold.Render("Errors: "+m.selected().Name)+" ", tail(m.errorLines(m.selected()), rows, 0), w, h, true)
 	case m.pick != nil:
 		return box(" "+bold.Render("Machines")+" ", m.pickLines(inner), w, h, true)
+	case m.updates != nil:
+		return box(" "+bold.Render("Fleet updates")+" ", m.updatesLines(inner), w, h, true)
 	case m.add != nil:
 		return box(" "+bold.Render("Add someone")+" ", m.addLines(inner), w, h, true)
 	case m.side == sidePeople && !m.help:
@@ -580,13 +582,15 @@ func (m Model) footer() string {
 		return yellow.Render(bold.Render(m.confirm.question)) + "  " + dim.Render("y / n")
 	case m.choose != nil:
 		return yellow.Render(bold.Render(m.choose.question)) + "  [t] this machine only   [a] all of " + m.choose.all.Name + "'s machines   " + dim.Render("[esc] cancel")
+	case m.updates != nil && m.flash == "":
+		return dim.Render(fit(m.updatesKeysHelp(), m.w))
 	case m.flash != "":
 		if m.flashErr {
 			return red.Render(m.flash)
 		}
 		return green.Render(m.flash)
 	}
-	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  X remove  p people  ? help  q quit"
+	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  X remove  p people  u updates  ? help  q quit"
 	if m.side == sidePeople {
 		keys = m.peopleKeysHelp()
 	} else if k := m.opsKeysHelp(); k != "" && m.deps.Ops != nil {
@@ -622,6 +626,7 @@ func helpLines() []string {
 		"  R             build the newest commit again",
 		"  E             the machine's errors in full",
 		"  c             the fleet's commits; R reverts one (admins)",
+		"  u             fleet updates: when to check, which inputs, apply what was found",
 		"  r             refresh now (it refreshes every 2 seconds)",
 		"  q             quit",
 		"",

@@ -184,6 +184,9 @@ func (h *Hub) Run(ctx context.Context, addr string, syncEvery time.Duration) err
 		h.Log.Printf("syncing the fleet repo: %v", err)
 	}
 	go h.every(ctx, syncEvery, "syncing the fleet repo", h.Sync)
+	// A check a restart cut short is not running any more.
+	_ = h.changeUpdates(func(st *UpdateState) { st.Checking = false })
+	go h.every(ctx, time.Minute, "checking for updates", h.updateTick)
 	go h.every(ctx, 2*time.Second, "reading the builder status", h.WatchBuilder)
 	if h.Socket != "" {
 		go func() {

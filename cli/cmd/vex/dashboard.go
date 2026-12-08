@@ -62,6 +62,18 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 		return resp, err
 	}
 	deps.Commits = func() []hub.Commit { return hub.Commits(cfg.store.RepoDir(), 40) }
+	deps.Updates = func() tui.UpdatesInfo { return cfg.updates() }
+	deps.UpdatesOp = func(req hub.UpdatesRequest) (hub.EditResponse, error) {
+		if !p.Admin() {
+			return hub.EditResponse{}, fmt.Errorf("%s may not change fleet updates (only admins, fleet.json)", p.Name)
+		}
+		req.Author = p.Author()
+		resp, err := hub.SendUpdates(cfg.socket, req)
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		return resp, err
+	}
 	if p.Admin() {
 		addJoin(&deps, cfg, p)
 		deps.RemoveMachine = func(name string) (string, error) {

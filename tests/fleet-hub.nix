@@ -208,6 +208,18 @@ pkgs.testers.runNixOSTest {
         out = client.succeed(f"{ssh} -i /root/sam vex@server revert {head} 2>&1 || true")
         assert "only admins" in out, out
 
+    with subtest("fleet updates: settings are a commit; only admins change them"):
+        out = client.succeed(f"{ssh} -i /root/ada vex@server updates")
+        assert "check for updates every Sunday at 03:00, then wait for an OK" in out, out
+        out = client.succeed(f"{ssh} -i /root/ada vex@server updates set every=day at=04:30")
+        assert out.startswith("saved ("), out
+        subject = server.succeed("git -c safe.directory='*' -C /srv/fleet.git log -1 --format=%s main")
+        assert "check for updates every day at 04:30, then wait for an OK" in subject, subject
+        out = client.succeed(f"{ssh} -i /root/ada vex@server updates")
+        assert "next check:" in out, out
+        out = client.succeed(f"{ssh} -i /root/sam vex@server updates set every=never 2>&1 || true")
+        assert "only admins" in out, out
+
     with subtest("ssh vex@server refuses what fleet.json does not allow"):
         out = client.fail(f"{ssh} -i /root/sam vex@server add server tailscale 2>&1")
         assert "sam may not change server" in out, out

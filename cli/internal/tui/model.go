@@ -51,6 +51,10 @@ type Deps struct {
 	// Day-2 operations (hold, rollback, release, revert, retry); nil: none.
 	Ops     func(hub.OpsRequest) (hub.EditResponse, error)
 	Commits func() []hub.Commit // the fleet's newest commits
+
+	// Fleet updates (u); Updates nil: not shown.
+	Updates   func() UpdatesInfo
+	UpdatesOp func(hub.UpdatesRequest) (hub.EditResponse, error)
 }
 
 const (
@@ -95,9 +99,10 @@ type Model struct {
 	pick   *hostPick
 	add    *addForm
 
-	histSel int         // selected deployment in the History tab
-	commits *commitList // the fleet's commits (c)
-	errors  bool        // the selected host's errors in full (E)
+	histSel int          // selected deployment in the History tab
+	commits *commitList  // the fleet's commits (c)
+	errors  bool         // the selected host's errors in full (E)
+	updates *updatesView // fleet updates (u)
 
 	flash    string
 	flashErr bool
@@ -109,8 +114,9 @@ type Model struct {
 type pending struct {
 	question string
 	edit     fleet.Edit
-	people   *hub.PeopleRequest // instead of edit
-	ops      *hub.OpsRequest    // or this
+	people   *hub.PeopleRequest  // instead of edit
+	ops      *hub.OpsRequest     // or this
+	updates  *hub.UpdatesRequest // or this
 	opsWhat  string
 }
 
@@ -239,11 +245,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.peopleDone(msg), nil
 	case opsDoneMsg:
 		return m.opsDone(msg), nil
+	case updatesDoneMsg:
+		return m.updatesDone(msg), nil
 	case probeDoneMsg, joinStartedMsg:
 		m = m.joinUpdate(msg)
 		return m.spin()
 	case tickMsg:
 		m.snap = m.deps.Load()
+		m = m.refreshUpdates()
 		m = m.joinUpdate(msg)
 		m, spin := m.spin()
 		return m, tea.Batch(m.tick(), spin)
@@ -314,6 +323,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if c.ops != nil {
 				return m.sendOps(*c.ops, c.opsWhat)
 			}
+			if c.updates != nil {
+				return m.sendUpdates(*c.updates, c.opsWhat)
+			}
 			return m.send(c.edit)
 		default:
 			m.confirm = nil
@@ -321,6 +333,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.flashErr = false
 		}
 		return m, nil
+	}
+	if m.updates != nil {
+		return m.updatesKey(key)
 	}
 	if m.help {
 		m.help = false
@@ -350,6 +365,11 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.side == sidePeople && !slices.Contains(m.people(), m.person) {
 				m.movePerson(0)
 			}
+		}
+		return m, nil
+	case "u":
+		if m.deps.Updates != nil {
+			return m.openUpdates(), nil
 		}
 		return m, nil
 	case "X":

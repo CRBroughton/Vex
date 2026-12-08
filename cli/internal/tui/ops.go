@@ -245,7 +245,7 @@ func (m Model) opsKeysHelp() string {
 	case tabHistory:
 		return "↑↓ select  b roll back to this  H hold/release  E errors  c commits  ? help"
 	case tabStatus:
-		return "H hold/release  R build again  E errors  c commits  n new machine  p people  ? help"
+		return "H hold/release  R build again  E errors  c commits  u updates  p people  ? help"
 	}
 	return ""
 }
