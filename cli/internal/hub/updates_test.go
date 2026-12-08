@@ -183,6 +183,9 @@ func TestUpdateSchedule(t *testing.T) {
 			t.Errorf("%q", c.s.Describe())
 		}
 	}
+	if n := NextCheck(DefaultUpdates, UpdateState{}); n.Before(time.Now()) || n.After(time.Now().Add(8*24*time.Hour)) {
+		t.Errorf("from nothing: %s", n)
+	}
 	if !(UpdateSettings{Every: "never"}).Next(time.Now()).IsZero() {
 		t.Error("never is never")
 	}

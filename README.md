@@ -261,6 +261,16 @@ Day-2 operations, on the selected machine in the dashboard or as `ssh vex@<serve
 
 Holds and rollbacks are `pins.json` in the fleet repo, changed by commits as you. The builder builds a held machine at its pinned commit. comin only accepts a branch that moves forward, so to go back, the builder publishes a new commit on `built/<host>` with the old commit's files. The dashboard shows that commit as the one it copies.
 
+Fleet updates (`u` in the dashboard, or `ssh vex@<server> updates`): the server checks for newer flake inputs on a schedule and keeps what it finds until you apply it.
+- **When:** never (only when asked), every day, every week on a day, or every month on a date (1 to 28), at a time in 30-minute steps, in the server's time zone. The default is every Sunday at 03:00.
+- **Which inputs:** any of the fleet flake's own inputs; all of them by default.
+- **Then:** wait for your OK (the default), or apply it by itself.
+- **Check now** (`U`, `updates check`): runs `nix flake update` on a copy of the fleet's flake. Nothing is committed: the dashboard lists each input that moved, with its old and new date and revision.
+- **Apply** (`A`, `updates apply`): one commit of the new `flake.lock`; the server builds every machine, and each deploys it. A machine that does not build keeps what it runs, and `E` says why. To keep a machine off an update, hold it (`H`) first.
+- **Drop** (`X`, `updates drop`): forget the update found; the next check finds it again.
+
+Settings are `updates.json` in the fleet repo, changed by commits as you (`updates set every=week day=sunday at=03:00 then=wait inputs=all`). Only admins change settings, check, apply or drop.
+
 People are managed from the dashboard too: `p` switches the left panel from hosts to people. For each person:
 - **Access:** their role, their machines, their SSH keys (`a` add, `d` remove) and when they last connected. Admins also choose their machines (`m`), make them admin or not (`A`) and revoke them (`X`, typing their name).
 - **Modules:** their home settings (`users/<name>/vex.json`), on every machine they use.

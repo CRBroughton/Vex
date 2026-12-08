@@ -620,6 +620,9 @@ func NextCheck(s UpdateSettings, st UpdateState) time.Time {
 	if st.LastCheck.After(from) {
 		from = st.LastCheck
 	}
+	if from.IsZero() { // the hub has not started counting yet
+		from = time.Now()
+	}
 	return s.Next(from.Local())
 }
 
