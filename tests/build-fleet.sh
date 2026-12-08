@@ -10,6 +10,9 @@
 #   - a failed publish is retried on the next run;
 #   - a flake that doesn't evaluate at all fails the run.
 #   - status.json records the run and each host's result and failure log.
+#   - pins.json holds a host at an older commit (rollback) and releases it;
+#     built/<host> only ever moves forward (comin refuses a hard reset);
+#   - VEX_RETRY_FILE builds the same commit again.
 #
 # Needs: nix, git, jq. Run from the repo root: just test-builder
 set -euo pipefail
@@ -68,7 +71,7 @@ EOF
 build() { # runs the builder; prints its vex: lines, then exit=<code>
   local code=0
   VEX_REPO="file://$tmp/${ORIGIN:-origin.git}" VEX_BRANCH=main VEX_STATE_DIR="$tmp/state" \
-    VEX_KEEP=2 VEX_SYSTEMS=x86_64-linux VEX_PUBLISH="${PUBLISH-1}" \
+    VEX_KEEP=2 VEX_SYSTEMS=x86_64-linux VEX_PUBLISH="${PUBLISH-1}" VEX_RETRY_FILE="$tmp/retry" \
     bash "$script" >"$tmp/out" 2>&1 || code=$?
   grep '^vex:' "$tmp/out" || true
   echo "exit=$code"
@@ -141,6 +144,48 @@ fleet four
 PUBLISH='' build >/dev/null
 [ "$(branch built/good)" = "$rev3" ] || fail "published without VEX_PUBLISH"
 pass "nothing is published without VEX_PUBLISH"
+
+# Rollback: good is pinned to rev2. built/good gets a commit with rev2's
+# files that comes after what it had, so comin takes it.
+fleet five
+rev5=$(git rev-parse HEAD)
+build >/dev/null
+[ "$(branch built/good)" = "$rev5" ] || fail "built/good not at rev5"
+echo "{\"good\": {\"rev\": \"$rev2\", \"by\": \"test\"}}" >pins.json
+git add pins.json && git commit -qm "pin good" && git push -q origin HEAD:main
+out=$(build)
+grep -q "vex: published built/good at ${rev2:0:12}" <<<"$out" || fail "good not published at its pin: $out"
+c=$(branch built/good)
+[ "$(git -C "$tmp/origin.git" rev-parse "$c^{tree}")" = "$(git -C "$tmp/origin.git" rev-parse "$rev2^{tree}")" ] ||
+  fail "built/good does not have rev2's files"
+git -C "$tmp/origin.git" merge-base --is-ancestor "$rev5" "$c" || fail "built/good went back: comin would refuse it"
+[ "$(git -C "$tmp/origin.git" log -1 --format=%s "$c")" = "vex: good runs $rev2" ] || fail "commit message"
+s=$(cat "$tmp/state/status.json")
+jq -e '.hosts.good.rev == $r and .hosts.good.commit == $c' --arg r "$rev2" --arg c "$c" <<<"$s" >/dev/null || fail "status.json pinned good: $s"
+pass "a pinned host is rolled back, and built/<host> still moves forward"
+
+fleet six
+build >/dev/null
+[ "$(branch built/good)" = "$c" ] || fail "a pinned host moved with main"
+pass "a pinned host stays while main moves"
+
+git rm -q pins.json && git commit -qm "release good" && git push -q origin HEAD:main
+rev7=$(git rev-parse HEAD)
+build >/dev/null
+d=$(branch built/good)
+[ "$(git -C "$tmp/origin.git" rev-parse "$d^{tree}")" = "$(git -C "$tmp/origin.git" rev-parse "$rev7^{tree}")" ] ||
+  fail "released, built/good does not have main's files"
+git -C "$tmp/origin.git" merge-base --is-ancestor "$c" "$d" || fail "released, built/good went back"
+pass "a released host follows main again, forward"
+
+out=$(build)
+[ "$out" = "exit=1" ] || [ "$out" = "exit=0" ] || fail "rebuilt without being asked: $out"
+touch "$tmp/retry"
+out=$(build)
+grep -q "vex: building again, as asked" <<<"$out" || fail "retry not done: $out"
+[ ! -e "$tmp/retry" ] || fail "retry file left behind"
+[ "$(branch built/good)" = "$d" ] || fail "a retry of the same commit moved built/good"
+pass "a retry builds the same commit again"
 
 echo '{ outputs = _: throw "bad flake"; }' >flake.nix
 git commit -qam "broken flake" && git push -q origin HEAD:main

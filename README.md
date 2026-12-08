@@ -252,6 +252,15 @@ Give `vex setup` a Tailscale OAuth client (Auth Keys and Devices Core write scop
 
 One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
 
+Day-2 operations, on the selected machine in the dashboard or as `ssh vex@<server> <command>`:
+- **Hold** (`H`, `hold <host>`): the machine stays at the commit it runs while the fleet moves on, until released (`H` again, `release <host>`). Held machines say so in their status, and in the commit list.
+- **Roll back** (`b` on a row of its History tab, `rollback <host> <commit>`): the machine goes back to an older deployment and is held there.
+- **Build again** (`R`, `retry`): the server builds the newest commit again, after a build failed for a passing reason (network, disk).
+- **Errors** (`E`): everything that went wrong on the machine, in full: the deploy, evaluation or build error, failed units, and the server's build log.
+- **Revert** (`c`, then `R` on a commit; `revert <commit>`, admins): a new commit undoing an older one, for the whole fleet.
+
+Holds and rollbacks are `pins.json` in the fleet repo, changed by commits as you. The builder builds a held machine at its pinned commit. comin only accepts a branch that moves forward, so to go back, the builder publishes a new commit on `built/<host>` with the old commit's files. The dashboard shows that commit as the one it copies.
+
 People are managed from the dashboard too: `p` switches the left panel from hosts to people. For each person:
 - **Access:** their role, their machines, their SSH keys (`a` add, `d` remove) and when they last connected. Admins also choose their machines (`m`), make them admin or not (`A`) and revoke them (`X`, typing their name).
 - **Modules:** their home settings (`users/<name>/vex.json`), on every machine they use.

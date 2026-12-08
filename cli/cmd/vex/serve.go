@@ -28,6 +28,12 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   machine new|hardware                         (admins; used by vex join) add a machine
   machine remove <name>                        (admins) take a machine out of the fleet
   install-key                                  the key a machine lets in for the dashboard to install it
+  hold <host> [commit]                         keep a machine at what it runs (or a commit) while the fleet moves on
+  rollback <host> <commit>                     take a machine back to an older commit, held there
+  release <host>                               back to the newest commit
+  revert <commit>                              (admins) a new commit undoing one, for the whole fleet
+  retry                                        build the newest commit again
+  commits                                      the fleet's newest commits
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
 
@@ -160,6 +166,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s; may change %s\n", p.Name, what)
 	case "list":
 		return serveList(cfg, p, words[1:], stdout, stderr)
+	case "hold", "release", "rollback", "revert", "retry", "commits":
+		return serveOps(cfg, p, words, stdout, stderr)
 	case "install-key":
 		key, err := cfg.store.InstallKeyPub()
 		if err != nil {
@@ -392,4 +400,83 @@ func serveMachine(cfg serveConfig, p *access.Person, args []string, stdin io.Rea
 		resp.Error = err.Error()
 	}
 	return answer(resp, resp.Error != "")
+}
+
+func serveOps(cfg serveConfig, p *access.Person, words []string, stdout, stderr io.Writer) int {
+	usage := func() int {
+		fmt.Fprintln(stderr, "usage: hold <host> [commit] | rollback <host> <commit> | release <host> | revert <commit> | retry | commits")
+		return 2
+	}
+	if words[0] == "commits" {
+		for _, c := range hub.Commits(cfg.store.RepoDir(), 20) {
+			fmt.Fprintf(stdout, "%.7s  %s  (%s)\n", c.Rev, c.Subject, c.Author)
+		}
+		return 0
+	}
+	req := hub.OpsRequest{Op: words[0]}
+	args := words[1:]
+	switch req.Op {
+	case "hold":
+		if len(args) < 1 || len(args) > 2 {
+			return usage()
+		}
+		req.Host = args[0]
+		if len(args) == 2 {
+			req.Rev = args[1]
+		} else {
+			for _, h := range cfg.view(p, 0).Hosts {
+				if h.Name == req.Host {
+					req.Rev = h.Deployed
+				}
+			}
+			if req.Rev == "" {
+				fmt.Fprintf(stderr, "error: %s has not reported what it runs; give a commit\n", req.Host)
+				return 1
+			}
+		}
+	case "rollback":
+		if len(args) != 2 {
+			return usage()
+		}
+		req.Host, req.Rev = args[0], args[1]
+		for _, h := range cfg.view(p, 0).Hosts {
+			if h.Name == req.Host {
+				req.From = h.Deployed
+			}
+		}
+	case "release":
+		if len(args) != 1 {
+			return usage()
+		}
+		req.Host = args[0]
+	case "revert":
+		if len(args) != 1 {
+			return usage()
+		}
+		req.Rev = args[0]
+	case "retry":
+		if len(args) != 0 {
+			return usage()
+		}
+	}
+	if err := canOps(p, req); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	req.Author = p.Author()
+	resp, err := hub.SendOps(cfg.socket, req)
+	if err == nil && resp.Error != "" {
+		err = errors.New(resp.Error)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	switch {
+	case resp.Rev != "":
+		fmt.Fprintf(stdout, "%s (%.7s): the server builds it, then the machine deploys it\n", req.Op, resp.Rev)
+	case resp.Message != "":
+		fmt.Fprintln(stdout, resp.Message)
+	}
+	return 0
 }

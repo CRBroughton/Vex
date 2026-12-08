@@ -193,6 +193,21 @@ pkgs.testers.runNixOSTest {
         )
         server.wait_until_succeeds("grep -q 'ada: add tailscale to client' /var/lib/vex/events.jsonl")
 
+    with subtest("hold and release a machine; the fleet's commits"):
+        head = server.succeed("git -c safe.directory='*' -C /srv/fleet.git rev-parse main").strip()
+        out = client.succeed(f"{ssh} -i /root/ada vex@server hold client {head}")
+        assert out.startswith("hold ("), out
+        pins = server.succeed("git -c safe.directory='*' -C /srv/fleet.git show main:pins.json")
+        assert head in pins and '"by": "ada"' in pins, pins
+        out = client.succeed(f"{ssh} -i /root/ada vex@server commits")
+        assert "📌 chore: hold client at " + head[:7] in out, out
+        client.succeed(f"{ssh} -i /root/ada vex@server release client")
+        server.fail("git -c safe.directory='*' -C /srv/fleet.git show main:pins.json")
+        # sam may change client, not revert the fleet's commits.
+        out = client.fail(f"{ssh} -i /root/sam vex@server revert {head}")
+        out = client.succeed(f"{ssh} -i /root/sam vex@server revert {head} 2>&1 || true")
+        assert "only admins" in out, out
+
     with subtest("ssh vex@server refuses what fleet.json does not allow"):
         out = client.fail(f"{ssh} -i /root/sam vex@server add server tailscale 2>&1")
         assert "sam may not change server" in out, out

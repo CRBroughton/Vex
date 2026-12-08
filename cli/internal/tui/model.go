@@ -47,6 +47,10 @@ type Deps struct {
 	// RemoveMachine takes a machine out of the fleet (admins).
 	People        func(hub.PeopleRequest) (hub.EditResponse, error)
 	RemoveMachine func(name string) (message string, err error)
+
+	// Day-2 operations (hold, rollback, release, revert, retry); nil: none.
+	Ops     func(hub.OpsRequest) (hub.EditResponse, error)
+	Commits func() []hub.Commit // the fleet's newest commits
 }
 
 const (
@@ -91,6 +95,10 @@ type Model struct {
 	pick   *hostPick
 	add    *addForm
 
+	histSel int         // selected deployment in the History tab
+	commits *commitList // the fleet's commits (c)
+	errors  bool        // the selected host's errors in full (E)
+
 	flash    string
 	flashErr bool
 	busy     bool // an edit is on its way to the hub
@@ -102,6 +110,8 @@ type pending struct {
 	question string
 	edit     fleet.Edit
 	people   *hub.PeopleRequest // instead of edit
+	ops      *hub.OpsRequest    // or this
+	opsWhat  string
 }
 
 // choice asks where a change to one of a user's defaults goes: this machine
@@ -227,6 +237,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case peopleDoneMsg:
 		return m.peopleDone(msg), nil
+	case opsDoneMsg:
+		return m.opsDone(msg), nil
 	case probeDoneMsg, joinStartedMsg:
 		m = m.joinUpdate(msg)
 		return m.spin()
@@ -269,6 +281,13 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.typed != nil {
 		return m.typedKey(k)
 	}
+	if m.commits != nil {
+		return m.commitsKey(key)
+	}
+	if m.errors {
+		m.errors = false
+		return m, nil
+	}
 	if m.pick != nil {
 		return m.pickKey(key)
 	}
@@ -292,6 +311,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if c.people != nil {
 				return m.sendPeople(*c.people)
 			}
+			if c.ops != nil {
+				return m.sendOps(*c.ops, c.opsWhat)
+			}
 			return m.send(c.edit)
 		default:
 			m.confirm = nil
@@ -313,6 +335,11 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch key { // a host's keys mean nothing here
 		case " ", "a", "d", "e", "[", "]", "1", "2", "3", "4", "X":
 			return m, nil
+		}
+	}
+	if m.side == sideHosts {
+		if mm, cmd, ok := m.opsKey(key); ok {
+			return mm, cmd
 		}
 	}
 	switch key {
@@ -397,6 +424,8 @@ func (m *Model) move(d int) {
 		}
 		i := min(max(m.selectedIndex()+d, 0), len(hs)-1)
 		m.host, m.modSel, m.scroll = hs[i].Name, 0, 0
+	case m.focus == focusMain && m.tab == tabHistory && m.selected() != nil:
+		m.histSel = min(max(m.histSel+d, 0), max(0, len(deployments(m.selected()))-1))
 	case m.focus == focusMain && m.tab == tabModules:
 		rows := m.moduleRows()
 		for i := m.modSel + d; i >= 0 && i < len(rows); i += d {

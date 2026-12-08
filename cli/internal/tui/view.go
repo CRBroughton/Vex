@@ -10,6 +10,7 @@ import (
 
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
+	"github.com/CRBroughton/vex/cli/internal/hub"
 	"github.com/CRBroughton/vex/cli/internal/jsonx"
 )
 
@@ -186,6 +187,10 @@ func (m Model) mainBox(w, h int) string {
 		return box(m.joinTitle(), m.joinLines(inner, rows), w, h, true)
 	case m.typed != nil:
 		return box(" "+bold.Render(m.typed.title)+" ", m.typedLines(), w, h, true)
+	case m.commits != nil:
+		return box(" "+bold.Render("Fleet commits")+" ", m.commitLines(inner), w, h, true)
+	case m.errors && m.selected() != nil:
+		return box(" "+bold.Render("Errors: "+m.selected().Name)+" ", tail(m.errorLines(m.selected()), rows, 0), w, h, true)
 	case m.pick != nil:
 		return box(" "+bold.Render("Machines")+" ", m.pickLines(inner), w, h, true)
 	case m.add != nil:
@@ -203,7 +208,7 @@ func (m Model) mainBox(w, h int) string {
 	case m.tab == tabLog:
 		lines = m.logLines(host, rows)
 	case m.tab == tabHistory:
-		lines = m.historyLines(host)
+		lines = m.historyLines(host, inner)
 	}
 	return box(title, lines, w, h, m.focus == focusMain)
 }
@@ -234,6 +239,9 @@ func (m Model) statusLines(h *fleetview.Host, w int) []string {
 		row("Runs", commit(h.Deployed))
 	}
 	row("Newest", commit(v.Main))
+	if p := h.Pin; p != nil {
+		row("Held", yellow.Render(fmt.Sprintf("%s at %s by %s, %s", p.Note, fleetview.Short(p.Rev), p.By, v.Ago(p.At)))+dim.Render("  (H releases)"))
+	}
 	if b := h.Build; b != nil {
 		style := lipgloss.NewStyle()
 		switch b.Result {
@@ -485,14 +493,14 @@ func (m Model) logLines(h *fleetview.Host, n int) []string {
 	return tail(lines, n, m.scroll)
 }
 
-func (m Model) historyLines(h *fleetview.Host) []string {
+func (m Model) historyLines(h *fleetview.Host, w int) []string {
 	r := h.LatestReport()
 	if r == nil || len(r.History) == 0 {
 		return []string{dim.Render("no deployments reported yet")}
 	}
 	v := m.snap.View
 	var lines []string
-	for _, d := range r.History {
+	for i, d := range r.History {
 		mark := green.Render("✓")
 		switch d.Status {
 		case "failed":
@@ -504,9 +512,16 @@ func (m Model) historyLines(h *fleetview.Host) []string {
 		if !d.StartedAt.IsZero() {
 			when = d.StartedAt.Local().Format("Jan 02 15:04")
 		}
-		line := fmt.Sprintf("%s %s  %-6s %s  %s", mark, fleetview.Short(d.Commit), d.Operation, dim.Render(when), d.Message)
-		if d.Message == "" {
-			line += v.Message(d.Commit)
+		runs, msg := hub.RunsCommit(d.Commit, d.Message), d.Message
+		if runs != d.Commit || msg == "" {
+			msg = v.Message(runs)
+			if runs != d.Commit {
+				msg = yellow.Render("back to ") + msg
+			}
+		}
+		line := fmt.Sprintf("%s %s  %-6s %s  %s", mark, fleetview.Short(runs), d.Operation, dim.Render(when), msg)
+		if m.focus == focusMain && i == m.histSel {
+			line = inverse.Render(fit(ansi.Strip(line), w))
 		}
 		lines = append(lines, line)
 		if d.Error != "" {
@@ -552,6 +567,10 @@ func (m Model) footer() string {
 		return dim.Render(fit(m.joinKeys(), m.w))
 	case m.typed != nil:
 		return dim.Render(fit("enter "+m.typed.verb+"  esc stop", m.w))
+	case m.commits != nil:
+		return dim.Render(fit("↑↓ move  R revert this commit (admins)  esc close", m.w))
+	case m.errors:
+		return dim.Render(fit("any key closes", m.w))
 	case m.pick != nil:
 		return dim.Render(fit("↑↓ move  space check  enter save  esc stop", m.w))
 	case m.add != nil:
@@ -573,6 +592,8 @@ func (m Model) footer() string {
 	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  X remove  p people  ? help  q quit"
 	if m.side == sidePeople {
 		keys = m.peopleKeysHelp()
+	} else if k := m.opsKeysHelp(); k != "" && m.deps.Ops != nil {
+		keys = k
 	}
 	if m.tab == tabModules {
 		keys = m.moduleKeys() + "  ·  ● this machine  ★ user's default  ✦ changed here  ○ off  ·  ? help"
@@ -599,6 +620,11 @@ func helpLines() []string {
 		"  X             remove the selected machine (admins; type its name)",
 		"  p             people: access, keys, home settings (Access, Modules, Machines)",
 		"                a add key  d remove key  m machines  A admin  X revoke  + add someone",
+		"  H             hold the machine at what it runs, or release it",
+		"  b             (History) roll the machine back to the selected deployment",
+		"  R             build the newest commit again",
+		"  E             the machine's errors in full",
+		"  c             the fleet's commits; R reverts one (admins)",
 		"  r             refresh now (it refreshes every 2 seconds)",
 		"  q             quit",
 		"",

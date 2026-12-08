@@ -302,6 +302,8 @@ in
             VEX_HOSTS = lib.concatStringsSep " " builderCfg.hosts;
             VEX_SSH_KEY = lib.optionalString (builderCfg.sshDeployKeyFile != null) builderCfg.sshDeployKeyFile;
             VEX_PUBLISH = lib.optionalString builderCfg.publish "1";
+            # The hub's retry (dashboard, ssh vex@server retry) asks for a build here.
+            VEX_RETRY_FILE = lib.optionalString cfg.hub.enable "/var/lib/vex/retry-build";
             HOME = "/var/lib/vex-builder";
           };
           serviceConfig = {

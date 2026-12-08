@@ -41,6 +41,15 @@ type Host struct {
 	Modules         []string         // from its vex.json
 	Users           []string
 	Joining         *hub.Progress // vex join's latest step, until the machine reports
+	Pin             *hub.Pin      // held at a commit of its own (pins.json)
+}
+
+// Want is the commit the host should run: its pin, or the newest.
+func (v *View) Want(h *Host) string {
+	if h.Pin != nil {
+		return h.Pin.Rev
+	}
+	return v.Main
 }
 
 // View is the fleet at one moment.
@@ -102,6 +111,7 @@ func Build(src Source, now time.Time) *View {
 		names[h] = true
 	}
 	f, _ := fleet.Load(src.Store.RepoDir())
+	pins := hub.ReadPins(src.Store.RepoDir())
 	if f != nil {
 		for h := range f.Hosts {
 			names[h] = true
@@ -121,6 +131,9 @@ func Build(src Source, now time.Time) *View {
 			continue
 		}
 		h := &Host{Name: name, Report: reports[name]}
+		if p, ok := pins[name]; ok {
+			h.Pin = &p
+		}
 		if p, ok := progress[name]; ok && now.Sub(p.Time) < joinFresh &&
 			(h.Report == nil || h.Report.ReceivedAt.Before(p.Time)) {
 			h.Joining = &p
@@ -216,9 +229,14 @@ func (v *View) derive(h *Host) {
 			h.Deployed, h.DeployedMessage = g.Commit, g.Message
 		}
 	}
+	// A commit the builder made to go back stands for the commit it copies.
+	if runs := hub.RunsCommit(h.Deployed, h.DeployedMessage); runs != h.Deployed {
+		h.Deployed, h.DeployedMessage = runs, ""
+	}
 	if h.DeployedMessage == "" {
 		h.DeployedMessage = v.Message(h.Deployed)
 	}
+	want := v.Want(h)
 
 	if age := v.Now.Sub(h.Report.ReceivedAt); age > hub.Offline {
 		h.State, h.Summary = Offline, "offline: last report "+v.Ago(h.Report.ReceivedAt)
@@ -242,22 +260,29 @@ func (v *View) derive(h *Host) {
 		h.State, h.Summary = Failed, fmt.Sprintf("build of %s failed: %s", Short(c.Generation.Commit), firstLine(c.Generation.BuildError))
 	case len(r.FailedUnits) > 0:
 		h.State, h.Summary = Failed, "failed units: "+strings.Join(r.FailedUnits, ", ")
-	case h.Build != nil && h.Build.Result == "failed" && h.Build.Rev == v.Main && h.Deployed != v.Main:
-		h.State, h.Summary = Failed, fmt.Sprintf("the server could not build %s; still on %s", Short(v.Main), Short(h.Deployed))
-	case v.Main != "" && h.Deployed != "" && h.Deployed != v.Main:
+	case h.Build != nil && h.Build.Result == "failed" && h.Build.Rev == want && h.Deployed != want:
+		h.State, h.Summary = Failed, fmt.Sprintf("the server could not build %s; still on %s", Short(want), Short(h.Deployed))
+	case want != "" && h.Deployed != "" && h.Deployed != want:
 		h.State = Waiting
 		switch {
-		case h.Build != nil && h.Build.Rev == v.Main && (h.Build.Result == "published" || h.Build.Result == "built"):
-			h.Summary = fmt.Sprintf("built %s; deploying within a minute", Short(v.Main))
+		case h.Pin != nil:
+			h.Summary = fmt.Sprintf("going to %s (%s by %s)", Short(want), h.Pin.Note, h.Pin.By)
+		case h.Build != nil && h.Build.Rev == want && (h.Build.Result == "published" || h.Build.Result == "built"):
+			h.Summary = fmt.Sprintf("built %s; deploying within a minute", Short(want))
 		case h.Build != nil && h.Build.Result == "building":
-			h.Summary = fmt.Sprintf("the server is building %s", Short(v.Main))
+			h.Summary = fmt.Sprintf("the server is building %s", Short(want))
 		default:
-			h.Summary = fmt.Sprintf("behind: runs %s, newest is %s", Short(h.Deployed), Short(v.Main))
+			h.Summary = fmt.Sprintf("behind: runs %s, newest is %s", Short(h.Deployed), Short(want))
 		}
 	case r.NeedsReboot:
 		h.State, h.Summary = Attention, "needs a reboot"
 	case c != nil && c.FetchError != "":
 		h.State, h.Summary = Attention, "cannot fetch the fleet repo: "+firstLine(c.FetchError)
+	case h.Pin != nil:
+		h.State, h.Summary = OK, fmt.Sprintf("%s at %s by %s", h.Pin.Note, Short(h.Pin.Rev), h.Pin.By)
+		if strings.HasPrefix(h.Pin.Note, "rolled back") {
+			h.Summary = fmt.Sprintf("rolled back to %s by %s", Short(h.Pin.Rev), h.Pin.By)
+		}
 	default:
 		h.State, h.Summary = OK, "up to date"
 		if h.Deployed != "" {
@@ -268,8 +293,8 @@ func (v *View) derive(h *Host) {
 
 // deriveBuildOnly refines a never-reported host with what the builder knows.
 func (v *View) deriveBuildOnly(h *Host) {
-	if h.Build != nil && h.Build.Result == "failed" && h.Build.Rev == v.Main {
-		h.State, h.Summary = Failed, fmt.Sprintf("the server could not build %s (never reported)", Short(v.Main))
+	if want := v.Want(h); h.Build != nil && h.Build.Result == "failed" && h.Build.Rev == want {
+		h.State, h.Summary = Failed, fmt.Sprintf("the server could not build %s (never reported)", Short(want))
 	}
 }
 

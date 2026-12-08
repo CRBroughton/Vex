@@ -57,7 +57,8 @@ type BuilderRun struct {
 // BuilderHost is one host's latest build: result is building, built,
 // published, unpublished, failed or skipped.
 type BuilderHost struct {
-	Rev    string    `json:"rev"`
+	Rev    string    `json:"rev"`    // the commit it was built at (its pin, or the newest)
+	Commit string    `json:"commit"` // what built/<host> points at: Rev, or a commit with Rev's files
 	Result string    `json:"result"`
 	At     time.Time `json:"at"`
 	Log    []string  `json:"log"`

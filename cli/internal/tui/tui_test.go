@@ -115,7 +115,7 @@ func (h *harness) press(keys ...string) {
 		h.m, cmd = h.update(msg)
 		if cmd != nil {
 			switch done := cmd().(type) {
-			case editDoneMsg, probeDoneMsg, joinStartedMsg, peopleDoneMsg:
+			case editDoneMsg, probeDoneMsg, joinStartedMsg, peopleDoneMsg, opsDoneMsg:
 				h.m, _ = h.update(done)
 			}
 		}

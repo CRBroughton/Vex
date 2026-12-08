@@ -50,6 +50,18 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 		}
 		return resp, err
 	}
+	deps.Ops = func(req hub.OpsRequest) (hub.EditResponse, error) {
+		if err := canOps(p, req); err != nil {
+			return hub.EditResponse{}, err
+		}
+		req.Author = p.Author()
+		resp, err := hub.SendOps(cfg.socket, req)
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		return resp, err
+	}
+	deps.Commits = func() []hub.Commit { return hub.Commits(cfg.store.RepoDir(), 40) }
 	if p.Admin() {
 		addJoin(&deps, cfg, p)
 		deps.RemoveMachine = func(name string) (string, error) {
@@ -98,4 +110,22 @@ func addJoin(d *tui.Deps, cfg serveConfig, p *access.Person) {
 	d.JoinState = func(name string) (hub.JoinState, []string, error) {
 		return cfg.store.Join(name, 40)
 	}
+}
+
+// canOps: anyone who may change a machine may hold, roll back, release it
+// and ask for a build; only admins revert fleet commits.
+func canOps(p *access.Person, req hub.OpsRequest) error {
+	switch req.Op {
+	case "revert":
+		if !p.Admin() {
+			return fmt.Errorf("%s may not revert fleet commits (only admins, fleet.json)", p.Name)
+		}
+		return nil
+	case "retry":
+		if p.Admin() || len(p.Hosts) > 0 {
+			return nil
+		}
+		return fmt.Errorf("%s may not ask for builds", p.Name)
+	}
+	return p.CanEdit(fleet.Target{Kind: "host", Name: req.Host})
 }

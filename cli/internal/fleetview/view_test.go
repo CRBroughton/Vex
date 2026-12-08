@@ -151,3 +151,32 @@ func TestJoining(t *testing.T) {
 		})
 	}
 }
+
+// A pinned machine is judged by its pin: rolled back and there is fine,
+// even running the commit the builder made to go back.
+func TestPinned(t *testing.T) {
+	cases := []struct {
+		name     string
+		deployed status.Deployment
+		state    State
+		summary  string
+	}{
+		{"there, through the builder's commit", status.Deployment{Commit: "f00d", Message: "vex: desk runs " + oldRev, Status: "done"}, OK, "rolled back to " + oldRev[:7] + " by craig"},
+		{"not there yet", done(newRev), Waiting, "going to " + oldRev[:7] + " (rolled back from " + newRev[:7] + " by craig)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := hub.Store{Dir: t.TempDir()}
+			_ = os.MkdirAll(filepath.Join(store.RepoDir(), "hosts", "desk"), 0o755)
+			_ = os.WriteFile(filepath.Join(store.RepoDir(), "hosts", "desk", "host-key.pub"), []byte("x"), 0o644)
+			writeJSON(t, filepath.Join(store.RepoDir(), "pins.json"), map[string]hub.Pin{"desk": {Rev: oldRev, By: "craig", Note: "rolled back from " + newRev[:7]}})
+			writeJSON(t, filepath.Join(store.Dir, "reports", "desk.json"), hub.Stored{Report: &status.Report{Host: "desk", Comin: comin(tc.deployed)}, ReceivedAt: now})
+			builder := filepath.Join(t.TempDir(), "status.json")
+			writeJSON(t, builder, hub.Builder{Main: newRev})
+			h := Build(Source{Store: store, BuilderStatus: builder}, now).Hosts[0]
+			if h.State != tc.state || h.Summary != tc.summary {
+				t.Fatalf("got %s %q, want %s %q", h.State.Name(), h.Summary, tc.state.Name(), tc.summary)
+			}
+		})
+	}
+}
