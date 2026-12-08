@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,14 +19,17 @@ import (
 // fakeJoin plays the fleet server, the target machine, git and the
 // installer for vex join.
 type fakeJoin struct {
-	t        *testing.T
-	admin    onboard.SSHKey
-	probe    string
-	asked    hub.MachineRequest
-	hardware string
-	ran      []string
-	whoami   string
-	refuse   string // an error the server gives for machine new
+	t           *testing.T
+	admin       onboard.SSHKey
+	probe       string
+	asked       hub.MachineRequest
+	hardware    string
+	ran         []string
+	whoami      string
+	refuse      string // an error the server gives for machine new
+	cache       bool   // the server offers its store over SSH
+	installer   string // the script run on the installer, and its stdin
+	installerIn []byte
 }
 
 func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error) {
@@ -48,15 +52,22 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 		}
 		key, _ := onboard.NewSSHKey("root@" + f.asked.Name)
 		enc, _ := onboard.Encrypt(key.Private, []string{f.admin.Public})
-		return json.Marshal(hub.MachineResponse{Rev: "abc1234def", HostKeyPub: key.Public, HostKey: enc,
-			Tailscale: "a single-use key for " + f.asked.Name, Repo: "git@example.com:fleet.git"})
+		r := hub.MachineResponse{Rev: "abc1234def", HostKeyPub: key.Public, HostKey: enc,
+			Tailscale: "a single-use key for " + f.asked.Name, Repo: "git@example.com:fleet.git"}
+		if f.cache {
+			r.Server, r.ServerKey, r.ServerAddrs = "vex-server", "ssh-ed25519 AAAASERVER", []string{"206.189.25.183"}
+		}
+		return json.Marshal(r)
 	case name == "ssh" && strings.HasSuffix(cmd, "vex@server machine hardware"):
 		var hr hub.HardwareRequest
 		_ = json.Unmarshal(stdin, &hr)
 		f.hardware = hr.Content
 		return json.Marshal(hub.EditResponse{Rev: "fff0000"})
 	case name == "ssh" && strings.HasSuffix(cmd, "vex@server status"):
-		return []byte("fleet  abc1234 add machine\n\n● " + f.asked.Name + "  abc1234  just now  up to date\n"), nil
+		return []byte("fleet  abc1234 add machine\n\n● vex-server  abc1234  just now  up to date\n● " + f.asked.Name + "  abc1234  just now  up to date\n"), nil
+	case name == "ssh" && strings.Contains(cmd, "root@10.0.0.9 set -e"):
+		f.installer, f.installerIn = args[len(args)-1], stdin
+		return nil, nil
 	case name == "git" && args[0] == "clone":
 		return nil, os.MkdirAll(filepath.Join(args[len(args)-1], "hosts", f.asked.Name), 0o755)
 	}
@@ -170,5 +181,43 @@ func TestJoinStops(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// With the server's store on offer, the installer boots first, gets the new
+// host key and the server as a substituter, then installs.
+func TestJoinInstallsFromTheCache(t *testing.T) {
+	f, id := newFakeJoin(t)
+	f.cache = true
+	out, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	var phases []string
+	for _, r := range f.ran {
+		if strings.Contains(r, "nixos-anywhere") {
+			i := strings.Index(r, "--phases ")
+			if i < 0 {
+				t.Fatalf("an install without phases: %s", r)
+			}
+			phases = append(phases, strings.Fields(r[i:])[1])
+		}
+	}
+	if strings.Join(phases, " ") != "kexec disko,install,reboot" {
+		t.Fatalf("phases: %v", phases)
+	}
+	if !strings.Contains(string(f.installerIn), "OPENSSH PRIVATE KEY") {
+		t.Fatal("the installer did not get the host key")
+	}
+	b64 := base64.StdEncoding.EncodeToString([]byte("ssh-ed25519 AAAASERVER"))
+	want := "extra-substituters = ssh-ng://nix-ssh@206.189.25.183?ssh-key=/root/vex-install-key&base64-ssh-public-host-key=" + b64 + "&trusted=true"
+	if !strings.Contains(f.installer, "Host %s\\n  BatchMode yes") || !strings.Contains(f.installer, " 206.189.25.183 >> ~/.ssh/config") {
+		t.Fatalf("no BatchMode for the server: %s", f.installer)
+	}
+	if !strings.Contains(f.installer, want) {
+		t.Fatalf("installer script:\n%s\nwant %s", f.installer, want)
+	}
+	if !strings.Contains(out, "fetching the fleet's builds from vex-server") {
+		t.Fatalf("output:\n%s", out)
 	}
 }

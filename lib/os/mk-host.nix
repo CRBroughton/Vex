@@ -26,6 +26,14 @@ let
 
   hostDir = hostsDir + "/${hostname}";
 
+  fleetHostKeys = lib.concatMap (
+    name:
+    let
+      pub = hostsDir + "/${name}/host-key.pub";
+    in
+    lib.optional (builtins.pathExists pub) (lib.trim (builtins.readFile pub))
+  ) (builtins.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir hostsDir)));
+
   # A host is data-driven when hosts/<name>/vex.json exists: then system,
   # stateVersion, users and modules come from it, and the host directory
   # holds optional hardware.nix, disk.nix (disko) and extra.nix
@@ -51,7 +59,14 @@ let
     if host == null then
       [ hostModule ]
     else
-      [ { networking.hostName = host.host; } ]
+      [
+        { networking.hostName = host.host; }
+      ]
+      # On a server: every machine's host key may fetch from its store over
+      # SSH, which is how vex join installs from the cache before the tailnet.
+      ++ lib.optional ((host.modules or { }) ? server) {
+        vex.server.cache.sshKeys = lib.mkDefault fleetHostKeys;
+      }
       # hardware.nix: written by the install (nixos-generate-config); a new
       # machine has none until then.
       ++ lib.optional (builtins.pathExists (hostDir + "/hardware.nix")) (hostDir + "/hardware.nix")

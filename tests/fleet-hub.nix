@@ -32,6 +32,10 @@ pkgs.testers.runNixOSTest {
           enable = true;
           cache = {
             signKeyFile = "${secretKey}";
+            # Replaced at run time by the client's host key (made at boot).
+            sshKeys = [
+              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJOIWKu1w8LhJgtEqsmahB9uELeXF8hliS36gGSENNF2 placeholder"
+            ];
             allowedInterfaces = [ "eth1" ];
           };
           hub = {
@@ -73,6 +77,7 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = ''
+    import base64
     import json
 
     start_all()
@@ -222,6 +227,26 @@ pkgs.testers.runNixOSTest {
         hw = json.dumps({"name": "laptop", "content": "{ ... }: { }"})
         client.succeed(f"echo '{hw}' | {ssh} -i /root/ada vex@server machine hardware")
         server.succeed("git -c safe.directory='*' -C /srv/fleet.git show main:hosts/laptop/hardware.nix | grep -q '{ ... }'")
+
+    with subtest("a machine's host key fetches from the server's store over ssh (installs)"):
+        # What vex join gives the installer: the store as nix-ssh, the
+        # server's host key pinned, the machine's own host key to sign in.
+        server.succeed(
+            "rm -f /etc/ssh/authorized_keys.d/nix-ssh",
+            f"echo '{client_key}' > /etc/ssh/authorized_keys.d/nix-ssh",
+            "chmod 444 /etc/ssh/authorized_keys.d/nix-ssh",
+        )
+        path = server.succeed("echo only-on-the-server > /tmp/payload && nix-store --add /tmp/payload").strip()
+        server_b64 = base64.b64encode(server_key.encode()).decode()
+        url = f"ssh-ng://nix-ssh@server?ssh-key=/etc/ssh/ssh_host_ed25519_key&base64-ssh-public-host-key={server_b64}&trusted=true"
+        client.fail(f"test -e {path}")
+        client.succeed(f"nix --extra-experimental-features nix-command copy --from '{url}' {path}")
+        client.succeed(f"grep -q only-on-the-server {path}")
+        # Any other key is refused.
+        client.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/stranger")
+        stranger = url.replace("/etc/ssh/ssh_host_ed25519_key", "/root/stranger")
+        path2 = server.succeed("echo second > /tmp/payload2 && nix-store --add /tmp/payload2").strip()
+        client.fail(f"NIX_SSHOPTS='-o BatchMode=yes' timeout 60 nix --extra-experimental-features nix-command copy --from '{stranger}' {path2}")
 
     with subtest("ssh -t vex@server opens the dashboard"):
         # script gives ssh a terminal: sized, since a 0x0 one only gets "make

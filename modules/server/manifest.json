@@ -129,6 +129,14 @@
             ],
             "default": null,
             "description": "Absolute path to the cache's secret signing key on the server, e.g.\nan agenix secret path. A string, not a Nix path, so the key is never\ncopied into the world-readable Nix store. Generate one with\n`nix key generate-secret --key-name <name>-1`."
+          },
+          "sshKeys": {
+            "default": [],
+            "description": "SSH public keys that may fetch from the server's Nix store over SSH\n(`nix-ssh`, read-only), from any address. A machine being installed\nis not on the tailnet yet, so `vex join` has it pull from here with\nits new host key instead of building. Fleets built with mkHost fill\nit with every `hosts/*/host-key.pub`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"

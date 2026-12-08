@@ -162,6 +162,7 @@ The Vex fleet server: a signed binary cache ([harmonia](https://github.com/nix-c
 | `vex.server.hub.port` | port | `5001` | Port machines report on. |
 | `vex.server.hub.allowedInterfaces` | list of strings | `cache.allowedInterfaces` | Interfaces that port is opened on: the tailnet. |
 | `vex.server.hub.repo` / `branch` / `sshDeployKeyFile` | | the builder's | Where edits are pushed. The deploy key reaches the hub as a systemd credential, so the secret stays root-only. |
+| `vex.server.cache.sshKeys` | list of strings | every `hosts/*/host-key.pub` (mkHost) | SSH keys that may fetch from the server's store over SSH (`nix-ssh`, read-only, from anywhere). A machine `vex join` installs is not on the tailnet yet: its installer fetches the fleet's builds this way, with the machine's new host key, instead of building. |
 | `vex.server.hub.sshFrom` | list of strings or null | the tailnet and localhost | Addresses (CIDR) `ssh vex@server` works from. Anywhere else the vex user has no keys, so the dashboard and edits are tailnet-only. `null` allows anywhere. Other users' SSH is unaffected. |
 | `vex.server.hub.hostKeyFile` | string or null | `/etc/ssh/ssh_host_ed25519_key` | The server's host key, as a systemd credential. With it the hub re-encrypts the shared secrets for each machine `vex join` adds. |
 

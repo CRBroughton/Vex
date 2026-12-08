@@ -76,6 +76,14 @@ for host in server desktop; do
 done
 pass "server and desktop build (dry run)"
 
+keys=$(nix eval --json .#nixosConfigurations.server.config.nix.sshServe.keys \
+  --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+[ "$(echo "$keys" | jq length)" = 2 ] || fail "server nix-ssh keys: $keys"
+for h in server desktop; do
+  echo "$keys" | jq -e --arg k "$(cat hosts/$h/host-key.pub)" 'index($k) != null' >/dev/null || fail "$h may not fetch from the server"
+done
+pass "every machine's host key may fetch from the server's store (installs)"
+
 # A machine is its directory: no flake.nix edit, and no hardware.nix until
 # the install writes one.
 mkdir hosts/laptop

@@ -236,7 +236,7 @@ vex join 192.168.1.40      # each machine after: probe, files, install, first re
 - the server's host key, the cache signing key and the builder's deploy key;
 - every secret encrypted to the rules in `secrets/secrets.nix`.
 
-It pushes the repo, installs NixOS with nixos-anywhere, and waits until `ssh vex@<server>` answers over the tailnet. `vex join` asks the same questions, plus what the machine is (laptop, desktop, server). The server then writes the machine's files and host key, and re-encrypts the shared secrets for it. Your computer installs it, and `join` waits for the machine's first report. Both ask before wiping a disk; `--keep` takes over a machine that already runs NixOS instead.
+It pushes the repo, installs NixOS with nixos-anywhere, and waits until `ssh vex@<server>` answers over the tailnet. `vex join` asks the same questions, plus what the machine is (laptop, desktop, server). The server then writes the machine's files and host key, and re-encrypts the shared secrets for it. Your computer installs it, fetching the fleet's builds from the server over SSH (with the new machine's host key, since it is not on the tailnet yet) rather than building. Then `join` waits for the machine's first report. Both ask before wiping a disk; `--keep` takes over a machine that already runs NixOS instead.
 
 Give `vex setup` a Tailscale OAuth client (Auth Keys write scope, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
 

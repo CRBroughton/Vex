@@ -52,8 +52,13 @@ type MachineResponse struct {
 	HostKey    []byte `json:"hostKey,omitempty"` // secrets/hosts/<name>.age: for admins
 	Tailscale  string `json:"tailscale,omitempty"`
 	Repo       string `json:"repo,omitempty"`
-	Error      string `json:"error,omitempty"`
-	UserError  bool   `json:"userError,omitempty"`
+	// The server's store over SSH, for the install (vex.server.cache.sshKeys):
+	// its name, host key, and addresses a machine off the tailnet can reach.
+	Server      string   `json:"server,omitempty"`
+	ServerKey   string   `json:"serverKey,omitempty"`
+	ServerAddrs []string `json:"serverAddrs,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	UserError   bool     `json:"userError,omitempty"`
 }
 
 // HardwareRequest is a machine's hardware.nix, written by the install.
@@ -89,6 +94,7 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 		return MachineResponse{}, err
 	}
 	resp.Rev = rev
+	resp.Server, resp.ServerKey, resp.ServerAddrs = h.self()
 	name, _, _ := strings.Cut(req.Author, " <")
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info",
 		Text: fmt.Sprintf("%s: added machine %s (%.7s)", name, req.Name, rev)}})
@@ -506,4 +512,56 @@ func post(socket, path string, req, out any) error {
 		return fmt.Errorf("hub: %s", resp.Status)
 	}
 	return nil
+}
+
+// self is the server as a machine being installed sees it: its host name,
+// its host key (from the fleet repo), and its addresses off the tailnet,
+// public ones first.
+func (h *Hub) self() (name, key string, addrs []string) {
+	name, _ = os.Hostname()
+	if pub, err := os.ReadFile(filepath.Join(h.Repo.Dir, "hosts", name, "host-key.pub")); err == nil {
+		key = strings.TrimSpace(string(pub))
+	}
+	return name, key, offTailnet(interfaceAddrs())
+}
+
+var interfaceAddrs = func() []net.IP {
+	var out []net.IP
+	as, _ := net.InterfaceAddrs()
+	for _, a := range as {
+		if n, ok := a.(*net.IPNet); ok {
+			out = append(out, n.IP)
+		}
+	}
+	return out
+}
+
+var tailnet = []*net.IPNet{mustCIDR("100.64.0.0/10"), mustCIDR("fd7a:115c:a1e0::/48")}
+
+func mustCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// offTailnet keeps global unicast addresses not on the tailnet: public
+// IPv4, then private IPv4 (a LAN), then IPv6.
+func offTailnet(ips []net.IP) []string {
+	var public, private, v6 []string
+	for _, ip := range ips {
+		if !ip.IsGlobalUnicast() || tailnet[0].Contains(ip) || tailnet[1].Contains(ip) {
+			continue
+		}
+		switch {
+		case ip.To4() == nil:
+			v6 = append(v6, ip.String())
+		case ip.IsPrivate():
+			private = append(private, ip.String())
+		default:
+			public = append(public, ip.String())
+		}
+	}
+	return append(append(public, private...), v6...)
 }

@@ -30,6 +30,18 @@ in
     enable = lib.mkEnableOption "the Vex fleet server (binary cache and builder for the fleet's machines)";
 
     cache = {
+      sshKeys = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = ''
+          SSH public keys that may fetch from the server's Nix store over SSH
+          (`nix-ssh`, read-only), from any address. A machine being installed
+          is not on the tailnet yet, so `vex join` has it pull from here with
+          its new host key instead of building. Fleets built with mkHost fill
+          it with every `hosts/*/host-key.pub`.
+        '';
+      };
+
       port = lib.mkOption {
         type = lib.types.port;
         default = 5000;
@@ -241,6 +253,13 @@ in
             bind = "${cfg.cache.listenAddress}:${toString cfg.cache.port}";
             inherit (cfg.cache) priority;
           };
+        };
+
+        # The store over SSH, for machines being installed (vex join).
+        nix.sshServe = lib.mkIf (cfg.cache.sshKeys != [ ]) {
+          enable = true;
+          protocol = "ssh-ng";
+          keys = cfg.cache.sshKeys;
         };
 
         vex.contrib.firewall.interfaces = lib.genAttrs cfg.cache.allowedInterfaces (_: {

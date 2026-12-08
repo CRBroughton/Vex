@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -323,5 +324,16 @@ func TestAddMachineMintsTailscaleKey(t *testing.T) {
 	extra, _ := os.ReadFile(filepath.Join(clone, "hosts/laptop/extra.nix"))
 	if !strings.Contains(string(extra), "secrets/hosts/laptop-tailscale.age") {
 		t.Fatalf("extra.nix:\n%s", extra)
+	}
+}
+
+func TestOffTailnet(t *testing.T) {
+	var ips []net.IP
+	for _, s := range []string{"127.0.0.1", "10.16.0.5", "206.189.25.183", "100.77.61.58", "fd7a:115c:a1e0::1", "2a03:b0c0:1::1", "fe80::1", "::1"} {
+		ips = append(ips, net.ParseIP(s))
+	}
+	got := strings.Join(offTailnet(ips), " ")
+	if got != "206.189.25.183 10.16.0.5 2a03:b0c0:1::1" {
+		t.Fatalf("got %q", got)
 	}
 }

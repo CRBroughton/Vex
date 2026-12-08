@@ -60,7 +60,7 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	s := setuper{
 		joiner: joiner{
 			run:      execRunner{out: stdout},
-			ask:      asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin)},
+			ask:      asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin), given: flags},
 			out:      stdout,
 			target:   target,
 			identity: flagOr(flags, "identity", filepath.Join(os.Getenv("HOME"), ".ssh", "id_ed25519")),

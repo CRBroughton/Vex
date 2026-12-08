@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,12 +79,16 @@ func (r execRunner) Stream(name string, args ...string) error {
 // asker asks questions on the terminal; with no terminal, a missing
 // answer is an error naming the flag.
 type asker struct {
-	in  *bufio.Reader
-	out io.Writer
-	tty bool
+	in    *bufio.Reader
+	out   io.Writer
+	tty   bool
+	given map[string]string // answers given as flags: never asked
 }
 
 func (a asker) ask(flag, question, def string) (string, error) {
+	if v, ok := a.given[flag]; ok && v != "" {
+		return v, nil
+	}
 	if !a.tty {
 		if def != "" {
 			return def, nil
@@ -128,14 +133,15 @@ func (a asker) choose(flag, question string, options []string, def string) (stri
 }
 
 type joiner struct {
-	run      joinRunner
-	ask      asker
-	out      io.Writer
-	server   string // vex@server
-	target   string // root@address
-	identity string
-	flags    map[string]string
-	wait     time.Duration // for the first report
+	run        joinRunner
+	ask        asker
+	out        io.Writer
+	server     string // vex@server
+	target     string // root@address
+	identity   string
+	flags      map[string]string
+	wait       time.Duration // for the first report
+	serverWait time.Duration // for the server to deploy a new machine's key
 }
 
 func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -146,14 +152,15 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	cfg := loadUserConfig()
 	j := joiner{
-		run:      execRunner{out: stdout},
-		ask:      asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin)},
-		out:      stdout,
-		server:   flagOr(flags, "server", cfg.Server),
-		target:   rest[0],
-		identity: flagOr(flags, "identity", filepath.Join(os.Getenv("HOME"), ".ssh", "id_ed25519")),
-		flags:    flags,
-		wait:     20 * time.Minute,
+		run:        execRunner{out: stdout},
+		ask:        asker{in: bufio.NewReader(stdin), out: stdout, tty: isTerminal(stdin), given: flags},
+		out:        stdout,
+		server:     flagOr(flags, "server", cfg.Server),
+		target:     rest[0],
+		identity:   flagOr(flags, "identity", filepath.Join(os.Getenv("HOME"), ".ssh", "id_ed25519")),
+		flags:      flags,
+		wait:       20 * time.Minute,
+		serverWait: 10 * time.Minute,
 	}
 	if !strings.Contains(j.target, "@") {
 		j.target = "root@" + j.target
@@ -332,12 +339,7 @@ func (j joiner) join() error {
 			return err
 		}
 	} else {
-		fmt.Fprintln(j.out, "  ⣾ installing NixOS (nixos-anywhere): this takes a while")
-		err := j.run.Stream("nix", "run", "github:nix-community/nixos-anywhere", "--",
-			"--flake", flake, "--extra-files", files,
-			"--generate-hardware-config", "nixos-generate-config", hardware,
-			"--build-on", "remote", j.target)
-		if err != nil {
+		if err := j.install(name, flake, files, hardware, hostKey, resp); err != nil {
 			return fmt.Errorf("install failed: %v (the machine is in the fleet repo; run vex join again with --keep once it runs NixOS, or fix and retry)", err)
 		}
 		j.step("NixOS installed")
@@ -455,4 +457,82 @@ func saveUserConfig(c userConfig) error {
 func has(flags map[string]string, name string) bool {
 	_, ok := flags[name]
 	return ok
+}
+
+// installKey is where the installer keeps the new machine's host key, to
+// fetch from the fleet server's store with.
+const installKey = "/root/vex-install-key"
+
+// install runs nixos-anywhere. When the server offers its store over SSH
+// (vex.server.cache.sshKeys), the installer fetches the fleet's builds from
+// it, authenticated by the new machine's host key, instead of building:
+// kexec first, then the key and the substituter, then the rest.
+func (j joiner) install(name, flake, files, hardware string, hostKey []byte, resp hub.MachineResponse) error {
+	anywhere := func(args ...string) error {
+		return j.run.Stream("nix", append([]string{"run", "github:nix-community/nixos-anywhere", "--", "--flake", flake}, append(args, j.target)...)...)
+	}
+	rest := []string{"--extra-files", files, "--generate-hardware-config", "nixos-generate-config", hardware, "--build-on", "remote"}
+	sub := ""
+	if resp.Server != "" && resp.ServerKey != "" && len(resp.ServerAddrs) > 0 {
+		if j.waitForServer(resp.Server, resp.Rev) {
+			sub = fmt.Sprintf("ssh-ng://nix-ssh@%s?ssh-key=%s&base64-ssh-public-host-key=%s&trusted=true",
+				hostForURL(resp.ServerAddrs[0]), installKey, base64.StdEncoding.EncodeToString([]byte(resp.ServerKey)))
+		} else {
+			fmt.Fprintf(j.out, "  ! %s has not deployed %s yet; installing without the fleet cache\n", resp.Server, name)
+		}
+	}
+	if sub == "" {
+		fmt.Fprintln(j.out, "  ⣾ installing NixOS (nixos-anywhere): this takes a while")
+		return anywhere(rest...)
+	}
+	fmt.Fprintln(j.out, "  ⣾ booting the installer (nixos-anywhere kexec)")
+	if err := anywhere("--phases", "kexec"); err != nil {
+		return err
+	}
+	// The installer has a new host key of its own: no known_hosts for it.
+	// BatchMode: if the server refused the key, ssh would wait for a password
+	// and stall the install; refused, nix moves on to the next substituter.
+	script := "set -e; umask 077; cat > " + installKey + "; mkdir -p ~/.config/nix ~/.ssh; " +
+		"printf 'Host %s\\n  BatchMode yes\\n  ConnectTimeout 15\\n' " + resp.ServerAddrs[0] + " >> ~/.ssh/config; " +
+		"echo 'extra-substituters = " + sub + "' >> ~/.config/nix/nix.conf"
+	if _, err := j.run.Run(hostKey, "ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30", rootAt(j.target), script); err != nil {
+		return fmt.Errorf("setting up the installer: %v", err)
+	}
+	fmt.Fprintf(j.out, "  ⣾ installing NixOS, fetching the fleet's builds from %s\n", resp.Server)
+	return anywhere(append([]string{"--phases", "disko,install,reboot"}, rest...)...)
+}
+
+// waitForServer waits until the server runs the commit that added the
+// machine: only then does it let the new host key fetch from its store.
+func (j joiner) waitForServer(server, rev string) bool {
+	if len(rev) < 7 {
+		return false
+	}
+	fmt.Fprintf(j.out, "  ⣾ waiting for %s to deploy the new machine's key (to install from its cache)\n", server)
+	deadline := time.Now().Add(j.serverWait)
+	for {
+		out, _ := j.ssh(nil, j.server, "status")
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if len(f) >= 3 && f[1] == server && f[0] == "●" && f[2] == rev[:7] {
+				return true
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Second)
+	}
+}
+
+func rootAt(target string) string {
+	return "root@" + target[strings.Index(target, "@")+1:]
+}
+
+// hostForURL brackets an IPv6 address for a store URL.
+func hostForURL(addr string) string {
+	if strings.Contains(addr, ":") {
+		return "[" + addr + "]"
+	}
+	return addr
 }
