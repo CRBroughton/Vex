@@ -179,16 +179,23 @@ func (v *View) derive(h *Host) {
 	}
 	r := h.Report.Report
 	if r.Comin != nil {
+		running := ""
 		d := r.Comin.Deployment
 		if d.Status == "done" {
-			h.Deployed, h.DeployedMessage = d.Commit, d.Message
+			h.Deployed, h.DeployedMessage, running = d.Commit, d.Message, d.OutPath
 		} else {
 			for _, past := range r.History {
 				if past.Status == "done" {
-					h.Deployed, h.DeployedMessage = past.Commit, past.Message
+					h.Deployed, h.DeployedMessage, running = past.Commit, past.Message, past.OutPath
 					break
 				}
 			}
+		}
+		// comin skips deploying a commit that builds the system already
+		// running: the machine is at that commit as much as if it had.
+		g := r.Comin.Generation
+		if g.BuildStatus == "built" && g.Commit != "" && g.OutPath != "" && g.OutPath == running {
+			h.Deployed, h.DeployedMessage = g.Commit, g.Message
 		}
 	}
 	if h.DeployedMessage == "" {

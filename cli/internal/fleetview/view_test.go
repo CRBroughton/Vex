@@ -51,6 +51,14 @@ func TestStates(t *testing.T) {
 			&hub.BuilderHost{Rev: newRev, Result: "published"}, Waiting, "built 2222222; deploying within a minute"},
 		{"server build failed", &status.Report{Comin: comin(done(oldRev))}, 0,
 			&hub.BuilderHost{Rev: newRev, Result: "failed"}, Failed, "the server could not build 2222222; still on 1111111"},
+		{"newest commit builds the running system: comin skips it", &status.Report{Comin: &status.Comin{
+			Generation: status.Generation{Commit: newRev, EvalStatus: "evaluated", BuildStatus: "built", OutPath: "/nix/store/same"},
+			Deployment: status.Deployment{Commit: oldRev, Status: "done", OutPath: "/nix/store/same"}}}, 0,
+			&hub.BuilderHost{Rev: newRev, Result: "published"}, OK, "up to date at 2222222"},
+		{"newest commit builds a new system: not yet deployed", &status.Report{Comin: &status.Comin{
+			Generation: status.Generation{Commit: newRev, EvalStatus: "evaluated", BuildStatus: "built", OutPath: "/nix/store/new"},
+			Deployment: status.Deployment{Commit: oldRev, Status: "done", OutPath: "/nix/store/old"}}}, 0,
+			&hub.BuilderHost{Rev: newRev, Result: "published"}, Waiting, "built 2222222; deploying within a minute"},
 		{"needs reboot", &status.Report{Comin: comin(done(newRev)), NeedsReboot: true}, 0, nil, Attention, "needs a reboot"},
 		{"comin down", &status.Report{CominError: "comin: connection refused"}, 0, nil, Failed, "comin is not answering: comin: connection refused"},
 	}
