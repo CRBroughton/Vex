@@ -33,6 +33,7 @@ type fakeJoin struct {
 	installer   string   // the script run on the installer, and its stdin
 	installerIn []byte
 	local       int // server commands run here as vex serve (a join the hub runs)
+	diskoFails  int // installs that fail before succeeding
 	cloned      string
 }
 
@@ -98,6 +99,10 @@ func (f *fakeJoin) Stream(name string, args ...string) error {
 	f.ran = append(f.ran, cmd)
 	if !strings.Contains(cmd, "nixos-anywhere") {
 		return errors.New("unexpected: " + cmd)
+	}
+	if strings.Contains(cmd, "disko") && f.diskoFails > 0 {
+		f.diskoFails--
+		return errors.New("exit status 1")
 	}
 	for i, a := range args {
 		if a == "--extra-files" {
@@ -337,5 +342,21 @@ func TestJoinRunByTheHub(t *testing.T) {
 	}
 	if got := strings.Join(titles, "; "); got != "done Added to fleet; done Installer booted; done NixOS installed; done Hardware config committed; done Reporting, up to date" {
 		t.Fatalf("steps: %s", got)
+	}
+}
+
+func TestJoinRetriesTheInstallOnce(t *testing.T) {
+	f, id := newFakeJoin(t)
+	f.cache, f.cacheNow = true, true
+	f.diskoFails = 1
+	out, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil)
+	if err != nil || !strings.Contains(out, "trying once more") || !strings.Contains(out, "NixOS installed") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	f, id = newFakeJoin(t)
+	f.cache, f.cacheNow = true, true
+	f.diskoFails = 2
+	if _, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil); err == nil || !strings.Contains(err.Error(), "install failed") {
+		t.Fatalf("%v", err)
 	}
 }

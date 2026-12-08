@@ -616,6 +616,17 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 		}
 		return j.run.Stream("nix", append([]string{"run", "github:nix-community/nixos-anywhere", "--"}, args...)...)
 	}
+	// disko can race udev on a fresh disk: the new partition's
+	// by-partlabel link is not there yet when mkfs runs. The disk is being
+	// erased anyway, so the install is tried once more, from its start.
+	retried := func(args ...string) error {
+		err := anywhere(args...)
+		if err != nil {
+			fmt.Fprintf(j.ui.stream(), "install failed (%v); trying once more\n", err)
+			err = anywhere(args...)
+		}
+		return err
+	}
 	rest := []string{"--extra-files", files, "--generate-hardware-config", "nixos-generate-config", hardware, "--build-on", "remote"}
 	sub := ""
 	if resp.Server != "" && resp.ServerKey != "" && len(resp.ServerAddrs) > 0 {
@@ -636,7 +647,7 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 		j.ui.drop("trust")
 		j.ui.drop("boot")
 		j.ui.retitle("install", "Install NixOS, building on the machine")
-		return anywhere(rest...)
+		return retried(rest...)
 	}
 	if err := anywhere("--phases", "kexec"); err != nil {
 		return err
@@ -655,7 +666,7 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 		return fmt.Errorf("setting up the installer: %v", err)
 	}
 	j.ui.done("boot", "Installer booted", "")
-	return anywhere(append([]string{"--phases", "disko,install,reboot"}, rest...)...)
+	return retried(append([]string{"--phases", "disko,install,reboot"}, rest...)...)
 }
 
 // waitForServer waits until the server runs the commit that added the
