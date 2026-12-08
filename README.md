@@ -348,11 +348,12 @@ programs.nvf.settings.vim.languages = {
 
 ### Desktop (`vex.desktop`) — VexOS only
 
-A niri-based desktop session: [niri](https://github.com/YaLTeR/niri) (scrollable-tiling Wayland compositor) plus [noctalia](https://github.com/noctalia-dev/noctalia) (bar, launcher, control center, lock screen, wallpaper theming). `vex.desktop.enable` turns both on together, at both the system and home level.
+A desktop session. By default Vex's own: [niri](https://github.com/YaLTeR/niri) (scrollable-tiling Wayland compositor) plus [noctalia](https://github.com/noctalia-dev/noctalia) (bar, launcher, control center, lock screen, wallpaper theming); `vex.desktop.enable` turns both on together, at both the system and home level. `vex.desktop.environment` picks KDE Plasma or GNOME instead; each user's home settings follow the machine's choice.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `vex.desktop.enable` | bool | `false` | Enable niri + noctalia together. |
+| `vex.desktop.enable` | bool | `false` | Enable the desktop. |
+| `vex.desktop.environment` | `"niri"`, `"plasma"` or `"gnome"` | `"niri"` | Which desktop (system): niri + noctalia, KDE Plasma 6 with SDDM, or GNOME with GDM. |
 | `vex.desktop.niri.enable` | bool | `false` | Niri alone (compositor, keybinds, greetd/tuigreet login). |
 | `vex.desktop.noctalia.enable` | bool | `false` | Noctalia alone (bar, launcher, wallpaper, a built-in `Mod+Slash` keybind cheatsheet shipped as a noctalia plugin). |
 | `vex.desktop.wallpaper` | path | bundled | Wallpaper shown by Noctalia (home). |
@@ -459,6 +460,68 @@ Closed unless opened: modules open what they need, and these options open the re
 ```json
 "backups": { "enable": true, "repository": "sftp:backup@nas:/srv/restic/laptop", "passwordFile": "/run/agenix/restic-password" }
 ```
+
+### Laptop (`vex.laptop`) — VexOS only
+
+Battery saving, lid and Bluetooth. `vex join` turns it on for a machine you call a laptop.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.laptop.enable` | bool | `false` | Laptop power management. |
+| `vex.laptop.power` | `"power-profiles"` or `"tlp"` | `"power-profiles"` | power-profiles-daemon (pick a profile from the desktop) or TLP (tunes everything on battery). |
+| `vex.laptop.lid` | `"suspend"`, `"hibernate"`, `"lock"`, `"ignore"` | `"suspend"` | What closing the lid does (nothing when docked). |
+| `vex.laptop.bluetooth` | bool | `true` | Bluetooth (off at boot, on from the desktop). |
+
+### Printing (`vex.printing`) — VexOS only
+
+CUPS, with network printers found by themselves. Most printers from the last ten years print driverless; older ones need a driver.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.printing.enable` | bool | `false` | Printing. |
+| `vex.printing.drivers` | list | `[]` | Any of `gutenprint`, `hplip`, `brlaser`, `epson-escpr`, `epson-escpr2`, `cnijfilter2`, `splix`. |
+| `vex.printing.discover` | bool | `true` | Find printers on the local network (mDNS). |
+
+### Containers (`vex.containers`) — VexOS only
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.containers.enable` | bool | `false` | Containers. |
+| `vex.containers.engine` | `"podman"` or `"docker"` | `"podman"` | Podman (no daemon, rootless, with a `docker` command) or the Docker daemon. |
+| `vex.containers.users` | list | `[]` | With Docker: who may use it (the `docker` group, as good as root). |
+
+### Browser (`vex.browser`) — personal, Linux
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.browser.enable` | bool | `false` | A web browser. |
+| `vex.browser.browser` | `"firefox"` or `"chromium"` | `"firefox"` | Which. |
+| `vex.browser.default` | bool | `true` | It opens web links. |
+
+### Gaming (`vex.gaming`) — VexOS only, x86_64
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.gaming.enable` | bool | `false` | GameMode and gamescope, and Steam unless turned off. |
+| `vex.gaming.steam` | bool | `true` | Steam, with Proton for Windows games (unfree). |
+| `vex.gaming.remotePlay` | bool | `false` | Open the firewall for Steam Remote Play. |
+
+### Virtual machines (`vex.virtualisation`) — VexOS only
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.virtualisation.enable` | bool | `false` | libvirt (KVM/QEMU), virt-manager, USB passthrough. |
+| `vex.virtualisation.users` | list | `[]` | Who may manage virtual machines (the `libvirtd` group). |
+
+### Syncthing (`vex.syncthing`) — VexOS only
+
+Keeps folders in sync between machines. Folders and devices are set up in its web interface (http://127.0.0.1:8384), not in the fleet repo.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.syncthing.enable` | bool | `false` | Syncthing. |
+| `vex.syncthing.user` | string | `null` | Whose files: it runs as this user, in their home. |
+| `vex.syncthing.open` | `"tailnet"` or `"everywhere"` | `"tailnet"` | Where other devices reach it directly; elsewhere they go through Syncthing's relays. |
 
 ### Optional Modules — opt-in
 

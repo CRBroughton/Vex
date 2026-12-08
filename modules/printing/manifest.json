@@ -1,0 +1,45 @@
+{
+  "name": "printing",
+  "description": "Printing: CUPS, network printers found by themselves",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.printing",
+    "services.avahi"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "discover": {
+        "default": true,
+        "description": "Whether to find printers on the local network by themselves (mDNS).",
+        "type": "boolean"
+      },
+      "drivers": {
+        "default": [],
+        "description": "Printer drivers, for printers that do not print driverless (most\nnetwork printers from the last ten years do): gutenprint, hplip,\nbrlaser, epson-escpr, epson-escpr2, cnijfilter2, splix.",
+        "items": {
+          "enum": [
+            "brlaser",
+            "cnijfilter2",
+            "epson-escpr",
+            "epson-escpr2",
+            "gutenprint",
+            "hplip",
+            "splix"
+          ]
+        },
+        "type": "array"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable printing (CUPS).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}

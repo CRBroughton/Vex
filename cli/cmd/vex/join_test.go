@@ -129,7 +129,7 @@ func TestJoinAsks(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if f.asked.Name != "laptop" || strings.Join(f.asked.Users, ",") != "craig" || f.asked.Disk != "/dev/nvme0n1" ||
-		string(f.asked.Modules) != `{"desktop":{}}` || !f.asked.Probe.Battery {
+		string(f.asked.Modules) != `{"desktop":{},"laptop":{}}` || !f.asked.Probe.Battery {
 		t.Fatalf("asked the server for %+v", f.asked)
 	}
 	if f.hardware != "{ hardware }" {

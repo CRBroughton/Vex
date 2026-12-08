@@ -1,7 +1,14 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  osConfig ? null,
+  ...
+}:
 
 let
   cfg = config.vex.desktop;
+  # On VexOS the machine picks the desktop; Home Manager on its own has niri.
+  environment = if osConfig == null then "niri" else osConfig.vex.desktop.environment or "niri";
 in
 {
   imports = [
@@ -20,7 +27,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    vex.desktop.niri.enable = true;
-    vex.desktop.noctalia.enable = true;
+    # niri and noctalia's settings; Plasma and GNOME keep their own.
+    vex.desktop.niri.enable = environment == "niri";
+    vex.desktop.noctalia.enable = environment == "niri";
   };
 }

@@ -40,7 +40,7 @@ anything not given as a flag.
 
 // kinds are the module presets a new machine can start with.
 var kinds = map[string]string{
-	"laptop":  `{"desktop": {}}`,
+	"laptop":  `{"desktop": {}, "laptop": {}}`,
 	"desktop": `{"desktop": {}}`,
 	"server":  `{}`,
 	"none":    `{}`,
@@ -653,7 +653,7 @@ func newAsker(stdin io.Reader, stdout io.Writer, flags map[string]string) asker 
 }
 
 var kindOptions = []option{
-	{"laptop", "a desktop to work on, for a machine with a battery"},
+	{"laptop", "a desktop to work on, and battery saving"},
 	{"desktop", "a desktop to work on"},
 	{"server", "no desktop: services, reached over the network"},
 	{"none", "only what every fleet machine runs; add modules later"},

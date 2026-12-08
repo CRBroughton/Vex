@@ -1,0 +1,37 @@
+{
+  "name": "gaming",
+  "description": "Gaming: Steam, GameMode and gamescope",
+  "platforms": [
+    "x86_64-linux"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.steam",
+    "programs.gamemode",
+    "programs.gamescope"
+  ],
+  "contributes": [
+    "unfree"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable gaming: Steam, GameMode and gamescope.",
+        "type": "boolean"
+      },
+      "remotePlay": {
+        "default": false,
+        "description": "Whether to open the firewall for Steam Remote Play (streaming to another device).",
+        "type": "boolean"
+      },
+      "steam": {
+        "default": true,
+        "description": "Whether to install Steam (with Proton for Windows games).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}

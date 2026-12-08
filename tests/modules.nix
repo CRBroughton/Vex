@@ -5,16 +5,21 @@ let
   root = ./..;
   vex = builtins.getFlake "git+file://${toString root}";
 
-  host = vex.osLib.mkHost {
-    self = root + "/playground";
-    hostname = "server";
-    users = [ "demo" ];
-    externalModules = [
-      vex.nixosModules.server
-      vex.nixosModules.agent
-      settings
-    ];
-  };
+  hostWith =
+    settings:
+    vex.osLib.mkHost {
+      self = root + "/playground";
+      hostname = "server";
+      users = [ "demo" ];
+      externalModules = [
+        vex.nixosModules.server
+        vex.nixosModules.agent
+        { home-manager.sharedModules = [ vex.homeModules.ai ]; } # the playground user has it
+        settings
+      ];
+    };
+  host = hostWith settings;
+  gnome = (hostWith { vex.desktop = { enable = true; environment = "gnome"; }; }).config;
 
   settings = {
     vex = {
@@ -27,7 +32,42 @@ let
         repository = "sftp:backup@nas:/srv/restic/server";
         passwordFile = "/run/agenix/restic-password";
       };
+      desktop = {
+        enable = true;
+        environment = "plasma";
+      };
+      laptop = {
+        enable = true;
+        power = "tlp";
+        lid = "lock";
+      };
+      printing = {
+        enable = true;
+        drivers = [ "brlaser" ];
+      };
+      containers = {
+        enable = true;
+        engine = "docker";
+        users = [ "demo" ];
+      };
+      gaming.enable = true;
+      virtualisation = {
+        enable = true;
+        users = [ "demo" ];
+      };
+      syncthing = {
+        enable = true;
+        user = "demo";
+      };
     };
+    home-manager.sharedModules = [
+      {
+        vex.browser = {
+          enable = true;
+          browser = "chromium";
+        };
+      }
+    ];
   };
 
   c = host.config;
@@ -50,6 +90,43 @@ let
       && b.passwordFile == "/run/agenix/restic-password"
       && b.timerConfig.OnCalendar == "daily"
       && builtins.elem "--keep-daily 7" b.pruneOpts;
+
+    # batch 2
+    desktop-plasma =
+      c.services.desktopManager.plasma6.enable && c.services.displayManager.sddm.enable
+      && !c.programs.niri.enable && !c.services.greetd.enable;
+    desktop-plasma-home-has-no-niri = !c.home-manager.users.demo.vex.desktop.niri.enable;
+    desktop-gnome =
+      gnome.services.desktopManager.gnome.enable && gnome.services.displayManager.gdm.enable
+      && !gnome.programs.niri.enable;
+    laptop-tlp =
+      c.services.tlp.enable && !c.services.power-profiles-daemon.enable
+      && c.services.logind.settings.Login.HandleLidSwitch == "lock" && c.hardware.bluetooth.enable;
+    printing =
+      c.services.printing.enable && c.services.avahi.nssmdns4
+      && builtins.any (d: (d.pname or "") == "brlaser") c.services.printing.drivers;
+    containers-docker =
+      c.virtualisation.docker.enable && !c.virtualisation.podman.enable
+      && builtins.elem "demo" c.users.groups.docker.members;
+    browser-chromium =
+      let
+        hm = c.home-manager.users.demo;
+      in
+      hm.programs.chromium.enable && !hm.programs.firefox.enable
+      && hm.xdg.mimeApps.defaultApplications."x-scheme-handler/https" == [ "chromium-browser.desktop" ];
+
+    # batch 3
+    gaming =
+      c.programs.steam.enable && c.programs.gamemode.enable && c.programs.gamescope.enable
+      && builtins.elem "steam" c.vex.contrib.unfree.packages;
+    virtualisation =
+      c.virtualisation.libvirtd.enable && c.programs.virt-manager.enable
+      && builtins.elem "demo" c.users.groups.libvirtd.members;
+    syncthing =
+      c.services.syncthing.enable && c.services.syncthing.user == "demo"
+      && c.services.syncthing.dataDir == "/home/demo"
+      && builtins.elem 22000 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
+      && !(builtins.elem 22000 c.networking.firewall.allowedTCPPorts);
   };
 in
 builtins.attrNames (builtins.removeAttrs checks (builtins.filter (n: checks.${n}) (builtins.attrNames checks)))

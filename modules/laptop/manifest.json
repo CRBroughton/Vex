@@ -1,0 +1,50 @@
+{
+  "name": "laptop",
+  "description": "Laptop: battery saving, lid, Bluetooth",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.upower",
+    "services.power-profiles-daemon",
+    "services.tlp",
+    "services.logind.settings.Login",
+    "hardware.bluetooth"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "bluetooth": {
+        "default": true,
+        "description": "Whether to turn Bluetooth on.",
+        "type": "boolean"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable laptop power management: battery, lid, Bluetooth.",
+        "type": "boolean"
+      },
+      "lid": {
+        "default": "suspend",
+        "description": "What closing the lid does on battery (on power with a screen plugged in, nothing).",
+        "enum": [
+          "suspend",
+          "hibernate",
+          "lock",
+          "ignore"
+        ]
+      },
+      "power": {
+        "default": "power-profiles",
+        "description": "How to save battery: \"power-profiles\" (power-profiles-daemon: pick\nperformance, balanced or power saver from the desktop) or \"tlp\"\n(TLP: tunes everything on battery by itself).",
+        "enum": [
+          "power-profiles",
+          "tlp"
+        ]
+      }
+    },
+    "type": "object"
+  }
+}

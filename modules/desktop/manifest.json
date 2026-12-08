@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "description": "niri compositor and noctalia shell",
+  "description": "Desktop session: niri + noctalia, KDE Plasma or GNOME",
   "platforms": [
     "linux"
   ],
@@ -13,7 +13,11 @@
     "programs.noctalia",
     "programs.ghostty",
     "wayland.windowManager.niri",
-    "fonts.fontconfig"
+    "fonts.fontconfig",
+    "services.desktopManager.plasma6",
+    "services.displayManager.sddm",
+    "services.desktopManager.gnome",
+    "services.displayManager.gdm"
   ],
   "contributes": [],
   "options": {
@@ -21,8 +25,28 @@
     "properties": {
       "enable": {
         "default": false,
-        "description": "Whether to enable the Vex desktop session (niri + noctalia).",
+        "description": "Whether to enable a desktop session (niri + noctalia unless environment says otherwise).",
         "type": "boolean"
+      },
+      "environment": {
+        "default": "niri",
+        "description": "Which desktop: \"niri\" (Vex's own: the niri tiling compositor with the\nnoctalia shell), \"plasma\" (KDE Plasma 6) or \"gnome\" (GNOME). Each\nuser's Home Manager desktop settings follow the machine's choice.",
+        "enum": [
+          "niri",
+          "plasma",
+          "gnome"
+        ]
+      },
+      "gnome": {
+        "additionalProperties": false,
+        "properties": {
+          "enable": {
+            "default": false,
+            "description": "Whether to enable GNOME as the desktop session, with GDM to log in.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "niri": {
         "additionalProperties": false,
@@ -68,6 +92,17 @@
           "enable": {
             "default": false,
             "description": "Whether to enable system-level support for Noctalia (Bluetooth, UPower, power profiles).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "plasma": {
+        "additionalProperties": false,
+        "properties": {
+          "enable": {
+            "default": false,
+            "description": "Whether to enable KDE Plasma 6 as the desktop session, with SDDM to log in.",
             "type": "boolean"
           }
         },
