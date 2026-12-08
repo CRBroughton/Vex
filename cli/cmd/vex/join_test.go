@@ -87,6 +87,14 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 	case name == "ssh" && strings.Contains(cmd, "root@10.0.0.9 set -e"):
 		f.installer, f.installerIn = args[len(args)-1], stdin
 		return nil, nil
+	case name == "zstd":
+		img := args[len(args)-3]
+		data, err := os.ReadFile(img)
+		if err != nil {
+			return nil, err
+		}
+		_ = os.Remove(img)
+		return nil, os.WriteFile(args[len(args)-1], data, 0o600)
 	case name == "git" && args[0] == "clone":
 		f.cloned = args[len(args)-2]
 		return nil, os.MkdirAll(filepath.Join(args[len(args)-1], "hosts", f.asked.Name), 0o755)
@@ -97,6 +105,15 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 func (f *fakeJoin) Stream(name string, args ...string) error {
 	cmd := name + " " + strings.Join(args, " ")
 	f.ran = append(f.ran, cmd)
+	if name == "nix" && args[0] == "build" {
+		// An SD card image, where nixpkgs' sdImage puts it.
+		for i, a := range args {
+			if a == "--out-link" {
+				_ = os.MkdirAll(filepath.Join(args[i+1], "sd-image"), 0o755)
+				return os.WriteFile(filepath.Join(args[i+1], "sd-image", "nixos-sd.img"), []byte("image"), 0o444)
+			}
+		}
+	}
 	if !strings.Contains(cmd, "nixos-anywhere") {
 		return errors.New("unexpected: " + cmd)
 	}
@@ -128,13 +145,16 @@ func newFakeJoin(t *testing.T) (*fakeJoin, string) {
 		probe: "boot=uefi\narch=x86_64\ncpus=8\nmemory=16\ndisk=/dev/nvme0n1 512110190592\nparts=/dev/nvme0n1 2\nbattery=yes\nos=Ubuntu 24.04\n"}, idFile
 }
 
-func joinWith(f *fakeJoin, id, answers string, flags map[string]string) (string, error) {
+func joinWith(f *fakeJoin, id, answers string, flags map[string]string, opts ...func(*joiner)) (string, error) {
 	var out strings.Builder
 	if flags == nil {
 		flags = map[string]string{}
 	}
 	j := joiner{run: f, ask: asker{in: bufio.NewReader(strings.NewReader(answers)), out: &out, tty: answers != ""},
 		out: &out, server: "vex@server", target: "root@10.0.0.9", identity: id, flags: flags, wait: time.Second}
+	for _, o := range opts {
+		o(&j)
+	}
 	err := j.join()
 	return out.String(), err
 }
@@ -361,5 +381,40 @@ func TestJoinRetriesTheInstallOnce(t *testing.T) {
 	f.diskoFails = 2
 	if _, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil); err == nil || !strings.Contains(err.Error(), "install failed") {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestJoinBoard(t *testing.T) {
+	f, id := newFakeJoin(t)
+	dir := t.TempDir()
+	var wrote []byte
+	out, err := joinWith(f, id, "pi\ncraig\n\n", map[string]string{"board": "raspberry-pi-4", "image-dir": dir}, func(j *joiner) {
+		j.target = ""
+		j.writeKey = func(img string, key []byte, pub string) error {
+			wrote = key
+			return nil
+		}
+	})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if f.asked.Probe.Board != "raspberry-pi-4" || f.asked.Probe.System() != "aarch64-linux" || f.asked.Disk != "" {
+		t.Fatalf("%+v", f.asked)
+	}
+	for _, r := range f.ran {
+		if strings.Contains(r, "root@") && strings.HasPrefix(r, "ssh") || strings.Contains(r, "nixos-anywhere") {
+			t.Fatalf("reached for a machine there is not: %s", r)
+		}
+	}
+	if !strings.Contains(string(wrote), "OPENSSH PRIVATE KEY") {
+		t.Fatal("no host key went into the image")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pi.img.zst")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"SD card image built", "Write pi's image to an SD card", "sudo dd of=/dev/sdX", "Reporting, up to date"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("no %q:\n%s", want, out)
+		}
 	}
 }

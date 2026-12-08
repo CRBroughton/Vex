@@ -45,8 +45,11 @@ type JoinRequest struct {
 	Kind    string `json:"kind"`
 	Disk    string `json:"disk"`
 	Replace bool   `json:"replace,omitempty"`
-	Person  string `json:"person"` // fleet.json name: the join acts as them
-	Author  string `json:"author"`
+	// Board: a machine that starts from an SD card (raspberry-pi-4): no
+	// target or disk; the server builds its image instead.
+	Board  string `json:"board,omitempty"`
+	Person string `json:"person"` // fleet.json name: the join acts as them
+	Author string `json:"author"`
 }
 
 // JoinStep is one step of a join, as vex join shows it.
@@ -82,6 +85,11 @@ func (s Store) InstallKeyPub() (string, error) {
 
 func (s Store) joinFile(name, ext string) string {
 	return filepath.Join(s.Dir, "joins", name+ext)
+}
+
+// ImageFile is where a board's SD card image waits to be fetched.
+func (s Store) ImageFile(name string) string {
+	return filepath.Join(s.Dir, "images", name+".img.zst")
 }
 
 // JoinLog is where a join's output goes.
@@ -208,15 +216,23 @@ func (h *Hub) StartJoin(req JoinRequest) error {
 	if h.Exe == "" {
 		return errors.New("this hub does not install machines (vex hub --vex)")
 	}
-	target, err := cleanTarget(req.Target)
-	if err != nil {
-		return err
+	var target string
+	if req.Board != "" {
+		if _, err := onboard.BoardProbe(req.Board); err != nil {
+			return fleet.UserError{Err: err}
+		}
+	} else {
+		t, err := cleanTarget(req.Target)
+		if err != nil {
+			return err
+		}
+		if !joinDisk.MatchString(req.Disk) {
+			return fleet.UserError{Err: fmt.Errorf("%q is not a disk", req.Disk)}
+		}
+		target = t
 	}
 	if err := onboard.CheckName(req.Name); err != nil {
 		return fleet.UserError{Err: err}
-	}
-	if !joinDisk.MatchString(req.Disk) {
-		return fleet.UserError{Err: fmt.Errorf("%q is not a disk", req.Disk)}
 	}
 	for what, v := range map[string]string{"kind": req.Kind, "user": req.User, "person": req.Person} {
 		if !joinWord.MatchString(v) {
@@ -242,11 +258,15 @@ func (h *Hub) StartJoin(req JoinRequest) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"join", "root@" + target,
+	args := []string{"join",
 		"--local=" + req.Person, "--state-file=" + state, "--identity=" + h.Store.InstallKey(),
 		"--repo-dir=" + h.Store.RepoDir(), "--server-name=" + h.hostName(),
-		"--name=" + req.Name, "--user=" + req.User, "--kind=" + req.Kind,
-		"--disk=" + req.Disk, "--wipe=" + req.Name}
+		"--name=" + req.Name, "--user=" + req.User, "--kind=" + req.Kind}
+	if req.Board != "" {
+		args = append(args, "--board="+req.Board, "--image-dir="+filepath.Dir(h.Store.ImageFile(req.Name)))
+	} else {
+		args = append(args, "root@"+target, "--disk="+req.Disk, "--wipe="+req.Name)
+	}
 	if req.Replace {
 		args = append(args, "--replace")
 	}
@@ -257,7 +277,11 @@ func (h *Hub) StartJoin(req JoinRequest) error {
 		return err
 	}
 	h.joins[req.Name] = true
-	h.Log.Printf("%s started joining %s (root@%s, %s)", req.Author, req.Name, target, req.Disk)
+	if req.Board != "" {
+		h.Log.Printf("%s started joining %s (%s: an SD card image)", req.Author, req.Name, req.Board)
+	} else {
+		h.Log.Printf("%s started joining %s (root@%s, %s)", req.Author, req.Name, target, req.Disk)
+	}
 	go func() {
 		err := cmd.Wait()
 		logf.Close()

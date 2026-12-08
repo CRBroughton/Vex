@@ -127,3 +127,33 @@ func TestJoinCancelChangesNothing(t *testing.T) {
 		t.Fatalf("%s", s)
 	}
 }
+
+func TestJoinAPi(t *testing.T) {
+	h, started, _ := joinHarness(t)
+	h.press("n")
+	if !strings.Contains(h.screen(t), "For a Raspberry Pi 4, type pi") {
+		t.Fatal(h.screen(t))
+	}
+	h.press("p", "i", "enter")
+	if s := h.screen(t); !strings.Contains(s, "Raspberry Pi 4") || !strings.Contains(s, "Name it") {
+		t.Fatalf("%s", s)
+	}
+	h.press("k", "i", "t", "c", "h", "e", "n", "enter")
+	h.press("enter") // ada
+	if s := h.screen(t); !strings.Contains(s, "▸ server") {
+		t.Fatalf("a Pi is a server to start with:\n%s", s)
+	}
+	h.press("enter")
+	s := h.screen(t)
+	if strings.Contains(s, "Install to?") || strings.Contains(s, "erases") || !strings.Contains(s, "builds its SD card image") {
+		t.Fatalf("%s", s)
+	}
+	h.press("k", "i", "t", "c", "h", "e", "n", "enter")
+	if len(*started) != 1 {
+		t.Fatalf("%+v", *started)
+	}
+	got := (*started)[0]
+	if got.Board != "raspberry-pi-4" || got.Target != "" || got.Disk != "" || got.Name != "kitchen" || got.Kind != "server" {
+		t.Fatalf("%+v", got)
+	}
+}

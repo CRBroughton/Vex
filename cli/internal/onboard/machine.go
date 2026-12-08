@@ -68,6 +68,21 @@ type Probe struct {
 	Gateway string
 	Addr    string // 10.0.0.5/24
 	DHCP    bool
+	// Board: a machine vex makes an SD card image for instead of
+	// installing over SSH (raspberry-pi-4). Not probed: chosen.
+	Board string `json:"board,omitempty"`
+}
+
+// Boards are the machines vex makes an SD card image for.
+var Boards = map[string]string{"raspberry-pi-4": "4"}
+
+// BoardProbe is what a board is, as a probe would say: it boots with
+// U-Boot, gets its address by DHCP and has no disk to pick.
+func BoardProbe(board string) (Probe, error) {
+	if _, ok := Boards[board]; !ok {
+		return Probe{}, fmt.Errorf("%q is not a board vex knows (raspberry-pi-4)", board)
+	}
+	return Probe{Arch: "aarch64", Board: board, DHCP: true, OS: "Raspberry Pi 4"}, nil
 }
 
 // System is the Nix system of the target, e.g. x86_64-linux.
@@ -235,9 +250,12 @@ func (m NewMachine) DiskNix() []byte {
 func (m NewMachine) ExtraNix() []byte {
 	var b strings.Builder
 	b.WriteString("# Hand-written Nix for what no Vex module covers. Written once by vex;\n# tools never edit it after.\n{\n")
-	if m.Probe.UEFI {
+	switch {
+	case m.Probe.Board != "":
+		// Its module boots it (U-Boot, extlinux) and partitions its card.
+	case m.Probe.UEFI:
 		b.WriteString("  boot.loader.systemd-boot.enable = true;\n  boot.loader.efi.canTouchEfiVariables = true;\n")
-	} else {
+	default:
 		b.WriteString("  boot.loader.grub.enable = true;\n")
 	}
 	if !m.Probe.DHCP && m.Probe.Addr != "" {

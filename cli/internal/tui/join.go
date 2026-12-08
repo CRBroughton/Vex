@@ -34,6 +34,8 @@ const (
 	jConfirm  // typing the name to erase the disk
 	jStarting // the hub is starting the join
 	jRunning  // following the join's steps
+
+	jBoardConfirm // jConfirm for a board, as the form shows it
 )
 
 type joinForm struct {
@@ -50,6 +52,9 @@ type joinForm struct {
 	disk   string
 	// replace: a machine of this name is in the fleet already.
 	replace bool
+	// board: a Raspberry Pi (pi at the address): the server builds its SD
+	// card image instead of installing over SSH.
+	board string
 
 	state hub.JoinState
 	log   []string
@@ -203,12 +208,18 @@ func (m Model) joinKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			case jUser:
 				f.user, f.stage = v, jKind
 				def := "none"
-				if f.probe.Battery {
+				switch {
+				case f.board != "":
+					def = "server"
+				case f.probe.Battery:
 					def = "laptop"
 				}
 				f.cursor = pickAt(m.deps.Kinds, def)
 			case jKind:
 				f.kind, f.stage, f.cursor = v, jDisk, 0
+				if f.board != "" {
+					f.stage, f.text = jConfirm, nil // no disk: a card the person writes
+				}
 			case jDisk:
 				f.disk, f.stage, f.text = v, jConfirm, nil
 			}
@@ -237,6 +248,12 @@ func (m Model) joinKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if v == "" {
 			return m, nil
 		}
+		if strings.EqualFold(v, "pi") {
+			f.board = "raspberry-pi-4"
+			f.probe, _ = onboard.BoardProbe(f.board)
+			f.target, f.stage, f.text, f.err = "", jName, nil, ""
+			return m, nil
+		}
 		f.target, f.stage, f.err = strings.TrimPrefix(v, "root@"), jProbing, ""
 		return m, m.probeCmd(f.target)
 	case jName:
@@ -257,7 +274,7 @@ func (m Model) joinKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		f.stage, f.err = jStarting, ""
 		return m, m.joinCmd(hub.JoinRequest{Target: f.target, Name: f.name, User: f.user, Kind: f.kind,
-			Disk: f.disk, Replace: f.replace})
+			Disk: f.disk, Replace: f.replace, Board: f.board})
 	}
 	return m, nil
 }
@@ -348,7 +365,9 @@ func (m Model) joinLines(w, rows int) []string {
 		out = append(out, bold.Render(question), dim.Render(fmt.Sprintf("%-8s", label))+bold.Render(string(f.text))+cursor)
 	}
 	// What is answered so far, one line each.
-	if f.stage > jNoAccess {
+	if f.stage > jNoAccess && f.board != "" {
+		out = append(out, answerLine("Machine", f.probe.OS, "an SD card image the server builds"))
+	} else if f.stage > jNoAccess {
 		out = append(out, answerLine("Address", f.target, probeSummary(f.probe)))
 	}
 	if f.stage > jName {
@@ -364,16 +383,21 @@ func (m Model) joinLines(w, rows int) []string {
 	if f.stage > jKind {
 		out = append(out, answerLine("Kind", f.kind, ""))
 	}
-	if f.stage > jDisk {
+	if f.stage > jDisk && f.board == "" {
 		out = append(out, answerLine("Disk", f.disk, ""))
 	}
 	if len(out) > 0 {
 		out = append(out, "")
 	}
-	switch f.stage {
+	stage := f.stage
+	if stage == jConfirm && f.board != "" {
+		stage = jBoardConfirm
+	}
+	switch stage {
 	case jAddress:
-		out = append(out, "The server installs it over SSH as root, from its own cache.", "")
-		field("Address", "Where is the machine? (its IP or host name)")
+		out = append(out, "The server installs it over SSH as root, from its own cache.",
+			"For a Raspberry Pi 4, type "+bold.Render("pi")+": the server builds an SD card image for it.", "")
+		field("Address", "Where is the machine? (its IP or host name, or pi)")
 	case jProbing:
 		out = append(out, cyan.Render(spinFrames[m.frame%len(spinFrames)])+" looking at root@"+f.target+" …")
 	case jNoAccess:
@@ -404,6 +428,14 @@ func (m Model) joinLines(w, rows int) []string {
 				out = append(out, "   "+fmt.Sprintf("%-*s", vw, c.Value)+"  "+dim.Render(c.Desc))
 			}
 		}
+	case jBoardConfirm:
+		out = append(out, "The server builds its SD card image: under emulation, so the first",
+			"one takes a while. Then you fetch it, write it to a card and boot it.")
+		if f.replace {
+			out = append(out, yellow.Render("   It replaces "+f.name+": its files, secrets and Tailscale device go"))
+		}
+		out = append(out, "")
+		field("Confirm", "Type "+f.name+" to add it")
 	case jConfirm:
 		out = append(out, yellow.Render(bold.Render("⚠  This erases "+f.disk+" on "+f.target)))
 		if f.replace {

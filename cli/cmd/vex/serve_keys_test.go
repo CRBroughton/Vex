@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CRBroughton/vex/cli/internal/access"
+	"github.com/CRBroughton/vex/cli/internal/hub"
 )
 
 func TestKeysForNixSSH(t *testing.T) {
@@ -30,5 +33,27 @@ func TestKeysForNixSSH(t *testing.T) {
 	runKeys([]string{"--state=" + state, "root"}, &out, &errb)
 	if out.String() != "" {
 		t.Fatalf("keys for root: %q", out.String())
+	}
+}
+
+func TestServeImage(t *testing.T) {
+	cfg := serveConfig{store: hub.Store{Dir: t.TempDir()}}
+	_ = os.MkdirAll(filepath.Dir(cfg.store.ImageFile("pi")), 0o750)
+	_ = os.WriteFile(cfg.store.ImageFile("pi"), []byte("zstd image"), 0o640)
+	admin := &access.Person{Name: "craig", Hosts: []string{"*"}}
+	var out, errb strings.Builder
+	if code := serveImage(cfg, admin, []string{"pi"}, &out, &errb); code != 0 || out.String() != "zstd image" {
+		t.Fatalf("%d %q %s", code, out.String(), errb.String())
+	}
+	sam := &access.Person{Name: "sam", Hosts: []string{"laptop"}}
+	out.Reset()
+	if code := serveImage(cfg, sam, []string{"pi"}, &out, &errb); code == 0 || out.Len() != 0 {
+		t.Fatal("sam got pi's host key")
+	}
+	if code := serveImage(cfg, admin, []string{"../pi"}, &out, &errb); code == 0 {
+		t.Fatal("a path, not a name")
+	}
+	if code := serveImage(cfg, admin, []string{"other"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), "deleted once it reports") {
+		t.Fatal(errb.String())
 	}
 }

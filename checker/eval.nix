@@ -20,6 +20,7 @@ in
       media
       server
       agent
+      raspberry-pi
     ];
   };
 

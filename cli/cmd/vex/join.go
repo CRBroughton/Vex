@@ -20,6 +20,7 @@ import (
 )
 
 const joinUsage = `Usage: vex join <address> [flags]
+       vex join --board=raspberry-pi-4 [flags]
 
 Adds the machine at <address> (root SSH by key: an installer, any Linux, or
 NixOS) to your fleet: the server writes its files, keys and secrets; this
@@ -36,6 +37,9 @@ anything not given as a flag.
   --replace               a machine of this name is in the fleet (rejoining after a wipe):
                           take its place, in the same commit
   --identity=<file>       your SSH private key (default ~/.ssh/id_ed25519), opens the host key
+  --board=raspberry-pi-4  a machine that starts from an SD card: the server builds its
+                          image (with its host key) for you to write to a card and boot
+  --image-dir=<dir>       where the image goes (default: here)
 `
 
 // kinds are the module presets a new machine can start with.
@@ -202,11 +206,14 @@ type joiner struct {
 	local   string
 	exe     string // this vex, for vex serve
 	repoDir string
+
+	// writeKey puts the host key into a board's image (onboard.WriteHostKey).
+	writeKey func(img string, key []byte, pub string) error
 }
 
 func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags, rest := splitFlags(args)
-	if len(rest) != 1 || has(flags, "help") {
+	if (len(rest) != 1 && !(has(flags, "board") && len(rest) == 0)) || has(flags, "help") {
 		fmt.Fprint(stderr, joinUsage)
 		return 2
 	}
@@ -218,7 +225,7 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		ask:        newAsker(stdin, stdout, flags),
 		out:        stdout,
 		server:     flagOr(flags, "server", cfg.Server),
-		target:     rest[0],
+		target:     strings.Join(rest, ""),
 		identity:   flagOr(flags, "identity", filepath.Join(os.Getenv("HOME"), ".ssh", "id_ed25519")),
 		flags:      flags,
 		wait:       20 * time.Minute,
@@ -230,7 +237,10 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		j.repoDir = flagOr(flags, "repo-dir", "/var/lib/vex/repo")
 	}
 	u.stateFile = flags["state-file"]
-	if !strings.Contains(j.target, "@") {
+	if has(flags, "board") {
+		j.wait = 24 * time.Hour // a card to write, and a machine to plug in
+	}
+	if j.target != "" && !strings.Contains(j.target, "@") {
 		j.target = "root@" + j.target
 	}
 	err := j.join()
@@ -305,6 +315,13 @@ func (j joiner) join() error {
 	}
 	if !strings.Contains(string(who), "admin") {
 		return fmt.Errorf("adding machines needs an admin; %s says: %s", j.server, strings.TrimSpace(string(who)))
+	}
+	if has(j.flags, "board") {
+		w := strings.TrimSpace(string(who))
+		if i := strings.IndexAny(w, ";( "); i > 0 {
+			w = w[:i]
+		}
+		return j.joinBoard(w)
 	}
 	out, err := j.ssh([]byte(onboard.ProbeScript), j.target, "bash", "-s")
 	if err != nil {
@@ -404,38 +421,9 @@ func (j joiner) join() error {
 			[2]string{"boot", "Boot installer"}, [2]string{"install", "Install NixOS from " + srv + "'s cache"},
 			[2]string{"hardware", "Commit hardware config"}, [2]string{"report", "Wait for its first report"})
 	}
-	body, _ := json.Marshal(req)
-	out, err = j.ssh(body, j.server, "machine", "new")
-	var resp hub.MachineResponse
-	if jerr := json.Unmarshal(out, &resp); jerr != nil {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("the server answered: %s", strings.TrimSpace(string(out)))
-	}
-	if resp.Error != "" {
-		return errors.New(resp.Error)
-	}
-	// From here on the dashboard shows each step (ssh -t vex@server).
-	j.ui.onStep = func(step string) { j.progress(name, step, false) }
-	j.ui.onFail = func(step string) { j.progress(name, step, true) }
-	if resp.CacheNow {
-		j.ui.drop("trust") // the server trusts the new key already
-	}
-	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
-
-	hostKey := resp.HostKeyPlain
-	if j.local == "" {
-		identity, err := os.ReadFile(j.identity)
-		if err != nil {
-			return fmt.Errorf("your SSH key %s (--identity): %v", j.identity, err)
-		}
-		if hostKey, err = onboard.Decrypt(resp.HostKey, identity); err != nil {
-			return fmt.Errorf("cannot open %s's host key with %s: %v (is it in secrets/admins.nix?)", name, j.identity, err)
-		}
-	}
-	if pub, err := onboard.PublicOf(hostKey); err != nil || pub != resp.HostKeyPub {
-		return fmt.Errorf("%s's host key does not match its host-key.pub", name)
+	resp, hostKey, err := j.requestMachine(req)
+	if err != nil {
+		return err
 	}
 
 	tmp, err := os.MkdirTemp("", "vex-join-")
@@ -491,6 +479,12 @@ func (j joiner) join() error {
 	j.ui.done("hardware", "Hardware config committed", fmt.Sprintf("%.7s", hr.Rev))
 	trustHostKey(j.target, resp.HostKeyPub)
 
+	j.waitForReport(name, hr.Rev, rootAt(j.target), "is installed")
+	return nil
+}
+
+// waitForReport waits for the machine's first report, up to j.wait.
+func (j joiner) waitForReport(name, rev, shell, what string) {
 	deadline := time.Now().Add(j.wait)
 	for time.Now().Before(deadline) {
 		out, _ := j.ssh(nil, j.server, "status")
@@ -500,22 +494,60 @@ func (j joiner) join() error {
 				j.ui.done("report", "Reporting, up to date", "")
 				j.ui.finish(nil)
 				fmt.Fprint(j.out, "\n"+box("✔ "+name+" joined", []string{"",
-					j.ui.elapsed() + " total " + sDim.Render("·") + " up to date at " + fmt.Sprintf("%.7s", hr.Rev),
+					j.ui.elapsed() + " total " + sDim.Render("·") + " up to date at " + fmt.Sprintf("%.7s", rev),
 					"",
 					sDim.Render("dashboard   ") + "ssh -t " + j.server,
-					sDim.Render("shell       ") + "ssh " + rootAt(j.target),
+					sDim.Render("shell       ") + "ssh " + shell,
 					""}, cGreen))
-				return nil
+				return
 			}
 		}
 		time.Sleep(15 * time.Second)
 	}
 	j.ui.skip("report", "No report yet")
 	j.ui.finish(nil)
-	fmt.Fprint(j.out, "\n"+box("! "+name+" is installed, not reporting yet", []string{"",
+	fmt.Fprint(j.out, "\n"+box("! "+name+" "+what+", not reporting yet", []string{"",
 		"The server may still be building it. Watch it with",
 		"ssh -t " + j.server, ""}, cAmber))
-	return nil
+}
+
+// requestMachine asks the server for the new machine: its commit and host
+// key. From then on the dashboard shows the join's steps.
+func (j joiner) requestMachine(req hub.MachineRequest) (hub.MachineResponse, []byte, error) {
+	body, _ := json.Marshal(req)
+	out, err := j.ssh(body, j.server, "machine", "new")
+	var resp hub.MachineResponse
+	if jerr := json.Unmarshal(out, &resp); jerr != nil {
+		if err != nil {
+			return resp, nil, err
+		}
+		return resp, nil, fmt.Errorf("the server answered: %s", strings.TrimSpace(string(out)))
+	}
+	if resp.Error != "" {
+		return resp, nil, errors.New(resp.Error)
+	}
+	// From here on the dashboard shows each step (ssh -t vex@server).
+	j.ui.onStep = func(step string) { j.progress(req.Name, step, false) }
+	j.ui.onFail = func(step string) { j.progress(req.Name, step, true) }
+	if resp.CacheNow {
+		j.ui.drop("trust") // the server trusts the new key already
+	}
+	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
+
+	hostKey := resp.HostKeyPlain
+	if j.local == "" {
+		identity, err := os.ReadFile(j.identity)
+		if err != nil {
+			return resp, nil, fmt.Errorf("your SSH key %s (--identity): %v", j.identity, err)
+		}
+		if hostKey, err = onboard.Decrypt(resp.HostKey, identity); err != nil {
+			return resp, nil, fmt.Errorf("cannot open %s's host key with %s: %v (is it in secrets/admins.nix?)", req.Name, j.identity, err)
+		}
+	}
+	if pub, err := onboard.PublicOf(hostKey); err != nil || pub != resp.HostKeyPub {
+		return resp, nil, fmt.Errorf("%s's host key does not match its host-key.pub", req.Name)
+	}
+	return resp, hostKey, nil
 }
 
 // takeOver configures a machine that already runs NixOS: its host key and

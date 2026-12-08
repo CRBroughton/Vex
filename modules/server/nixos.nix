@@ -383,6 +383,10 @@ in
             pkgs.openssh
             config.nix.package # evaluates secrets/secrets.nix for new machines
             pkgs.nixos-anywhere # machines added from the dashboard install from here
+            # A Raspberry Pi's SD card image: its host key goes in, then it is compressed.
+            pkgs.util-linux
+            pkgs.e2fsprogs
+            pkgs.zstd
           ];
           environment = {
             HOME = "/var/lib/vex";

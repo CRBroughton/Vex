@@ -16,6 +16,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/onboard"
 	"github.com/CRBroughton/vex/cli/internal/status"
 	"github.com/CRBroughton/vex/cli/internal/tui"
 )
@@ -30,6 +31,7 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   unset <target> <module>.<option>             back to its default
   whoami                                       who you are and what you may change
   machine new|hardware                         (admins; used by vex join) add a machine
+  image <host> > <host>.img.zst                a Raspberry Pi's SD card image, made when it was added
   machine remove <name>                        (admins) take a machine out of the fleet
   install-key                                  the key a machine lets in for the dashboard to install it
   hold <host> [commit]                         keep a machine at what it runs (or a commit) while the fleet moves on
@@ -194,6 +196,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serveEdit(cfg, p, words[0], words[1:], stdout, stderr)
 	case "machine":
 		return serveMachine(cfg, p, words[1:], stdin, stdout, stderr)
+	case "image":
+		return serveImage(cfg, p, words[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "error: unknown command %q\n\n%s\n", words[0], serveHelp)
 		return 1
@@ -746,6 +750,30 @@ func serveHealth(cfg serveConfig, p *access.Person, args []string, stdout, stder
 		fmt.Fprintf(stdout, "saved (%.7s)\n", resp.Rev)
 	} else {
 		fmt.Fprintln(stdout, resp.Message)
+	}
+	return 0
+}
+
+// serveImage hands over a board's SD card image. It holds the machine's
+// host key: only someone who may change the machine gets it.
+func serveImage(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || onboard.CheckName(args[0]) != nil {
+		fmt.Fprintln(stderr, "usage: image <host> > <host>.img.zst")
+		return 2
+	}
+	if err := p.CanEdit(fleet.Target{Kind: "host", Name: args[0]}); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	f, err := os.Open(cfg.store.ImageFile(args[0]))
+	if err != nil {
+		fmt.Fprintf(stderr, "error: no image of %s: they are made when a Raspberry Pi is added, and deleted once it reports\n", args[0])
+		return 1
+	}
+	defer f.Close()
+	if _, err := io.Copy(stdout, f); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
 	}
 	return 0
 }

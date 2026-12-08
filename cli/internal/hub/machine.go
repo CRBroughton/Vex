@@ -359,12 +359,20 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 			return fail("no users/%s/vex.json", u)
 		}
 	}
-	found := false
-	for _, d := range req.Probe.Disks {
-		found = found || d.Device == req.Disk
-	}
-	if !found {
-		return fail("%s is not one of the machine's disks", req.Disk)
+	board := req.Probe.Board
+	if board != "" {
+		if _, err := onboard.BoardProbe(board); err != nil {
+			return fail("%v", err)
+		}
+		req.Disk = ""
+	} else {
+		found := false
+		for _, d := range req.Probe.Disks {
+			found = found || d.Device == req.Disk
+		}
+		if !found {
+			return fail("%s is not one of the machine's disks", req.Disk)
+		}
 	}
 	if req.Probe.Arch == "" {
 		return fail("no probe of the machine")
@@ -384,6 +392,11 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 			mv, _ := obj.Get(k)
 			modules.Set(k, mv)
 		}
+	}
+	if board != "" {
+		pi := jsonx.NewObject()
+		pi.Set("board", onboard.Boards[board])
+		modules.Set("raspberry-pi", pi)
 	}
 
 	key, err := onboard.NewSSHKey("root@" + req.Name)
@@ -416,9 +429,11 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	hostDir := filepath.Join("hosts", req.Name)
 	files := map[string][]byte{
 		filepath.Join(hostDir, "vex.json"):     m.VexJSON(),
-		filepath.Join(hostDir, "disk.nix"):     m.DiskNix(),
 		filepath.Join(hostDir, "extra.nix"):    m.ExtraNix(),
 		filepath.Join(hostDir, "host-key.pub"): []byte(key.Public + "\n"),
+	}
+	if board == "" {
+		files[filepath.Join(hostDir, "disk.nix")] = m.DiskNix()
 	}
 	written = append(written, hostDir)
 	if nu := req.NewUser; nu != nil {

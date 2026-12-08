@@ -101,6 +101,11 @@
           imports = [ ./modules/server/nixos.nix ];
         };
 
+        # A Raspberry Pi 4: SD card boot and the card image vex makes.
+        raspberry-pi = {
+          imports = [ ./modules/raspberry-pi/nixos.nix ];
+        };
+
         # Fleet agent: pull-based deploys from the fleet repo (comin), trusting
         # the fleet server's cache.
         agent = {
