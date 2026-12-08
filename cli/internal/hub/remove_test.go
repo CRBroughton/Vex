@@ -118,3 +118,23 @@ func TestDeleteDevices(t *testing.T) {
 		t.Fatalf("%d %v %v", n, err, deleted)
 	}
 }
+
+func TestJoinProgress(t *testing.T) {
+	mf := newMachineFleet(t)
+	if r, err := SendProgress(mf.socket, ProgressRequest{Name: "laptop", Step: "Install NixOS", Author: "craig <c@f>"}); err != nil || r.Error != "" {
+		t.Fatalf("%v %+v", err, r)
+	}
+	p := mf.h.Store.Progress()["laptop"]
+	if p.Step != "Install NixOS" || p.Failed || p.Time.IsZero() {
+		t.Fatalf("%+v", p)
+	}
+	ev := mf.h.Store.Events(10)
+	if last := ev[len(ev)-1]; last.Host != "laptop" || last.Text != "joining: Install NixOS" {
+		t.Fatalf("event: %+v", last)
+	}
+	for _, bad := range []ProgressRequest{{Name: "../x", Step: "a"}, {Name: "laptop", Step: "two\nlines"}} {
+		if r, _ := SendProgress(mf.socket, bad); !r.UserError {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+}

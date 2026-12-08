@@ -299,6 +299,30 @@ func serveMachine(cfg serveConfig, p *access.Person, args []string, stdin io.Rea
 		}
 		return 0
 	}
+	if len(args) >= 3 && args[0] == "progress" {
+		// vex join's steps, for the dashboard: progress [--failed] <name> <step>
+		if !p.Admin() {
+			fmt.Fprintf(stderr, "error: %s may not add machines (only admins, fleet.json)\n", p.Name)
+			return 1
+		}
+		failed := args[1] == "--failed"
+		if failed {
+			args = args[1:]
+		}
+		if len(args) < 3 {
+			fmt.Fprintln(stderr, "usage: machine progress [--failed] <name> <step>")
+			return 2
+		}
+		resp, err := hub.SendProgress(cfg.socket, hub.ProgressRequest{Name: args[1], Step: strings.Join(args[2:], " "), Failed: failed, Author: p.Author()})
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 2 && args[0] == "remove" {
 		if !p.Admin() {
 			fmt.Fprintf(stderr, "error: %s may not remove machines (only admins, fleet.json)\n", p.Name)

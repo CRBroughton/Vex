@@ -34,6 +34,10 @@ type ui struct {
 	begun   time.Time
 	quit    chan struct{}
 	stopped chan struct{}
+
+	// onStep hears each step as it starts, and onFail the one an error
+	// stopped: vex join tells the hub, for the dashboard.
+	onStep, onFail func(title string)
 }
 
 type stepState int
@@ -150,12 +154,14 @@ func answer(label, value, desc string) string {
 // and the title it has while pending or running.
 func (u *ui) plan(steps ...[2]string) {
 	u.mu.Lock()
+	started := ""
+	defer func() { u.started(started) }()
 	defer u.mu.Unlock()
 	u.begun = time.Now()
 	for _, s := range steps {
 		u.steps = append(u.steps, &uiStep{key: s[0], title: s[1]})
 	}
-	u.next()
+	started = u.next()
 	if u.live {
 		fmt.Fprintln(u.out)
 		u.redraw()
@@ -188,24 +194,36 @@ func (u *ui) find(key string) *uiStep {
 	return nil
 }
 
-// next starts the first pending step, unless one is running.
-func (u *ui) next() {
+// next starts the first pending step, unless one is running, and returns
+// the title of the step it started.
+func (u *ui) next() string {
 	for _, s := range u.steps {
 		if s.state == stepActive {
-			return
+			return ""
 		}
 	}
 	for _, s := range u.steps {
 		if s.state == stepPending {
 			s.state, s.start = stepActive, time.Now()
 			u.tail = ""
-			return
+			return s.title
 		}
+	}
+	return ""
+}
+
+// started tells onStep. Callers defer it to after u.mu is released: it may
+// take a moment (ssh), and the spinner keeps turning meanwhile.
+func (u *ui) started(title string) {
+	if title != "" && u.onStep != nil {
+		u.onStep(title)
 	}
 }
 
 func (u *ui) finishStep(key string, state stepState, title, note string) {
 	u.mu.Lock()
+	started := ""
+	defer func() { u.started(started) }()
 	defer u.mu.Unlock()
 	s := u.find(key)
 	if s == nil {
@@ -223,7 +241,7 @@ func (u *ui) finishStep(key string, state stepState, title, note string) {
 	if !u.live {
 		fmt.Fprintln(u.out, u.stepLine(s, 0))
 	}
-	u.next()
+	started = u.next()
 	if u.live {
 		u.redraw()
 	}
@@ -238,6 +256,8 @@ func (u *ui) skip(key, title string) { u.finishStep(key, stepSkipped, title, "")
 // drop takes out a step that will not happen; one already finished stays.
 func (u *ui) drop(key string) {
 	u.mu.Lock()
+	started := ""
+	defer func() { u.started(started) }()
 	defer u.mu.Unlock()
 	for i, s := range u.steps {
 		if s.key == key && (s.state == stepPending || s.state == stepActive) {
@@ -245,7 +265,7 @@ func (u *ui) drop(key string) {
 			break
 		}
 	}
-	u.next()
+	started = u.next()
 }
 
 func (u *ui) retitle(key, title string) {
@@ -390,11 +410,18 @@ func (u *ui) finish(err error) {
 		<-u.stopped
 		u.quit = nil
 	}
+	failed := ""
+	defer func() {
+		if failed != "" && u.onFail != nil {
+			u.onFail(failed)
+		}
+	}()
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if err != nil {
 		for _, s := range u.steps {
 			if s.state == stepActive {
+				failed = s.title
 				s.state, s.end = stepFailed, time.Now()
 				if !u.live {
 					fmt.Fprintln(u.out, u.stepLine(s, 0))

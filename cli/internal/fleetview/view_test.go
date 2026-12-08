@@ -117,3 +117,37 @@ func writeJSON(t *testing.T, path string, v any) {
 		t.Fatal(err)
 	}
 }
+
+func TestJoining(t *testing.T) {
+	cases := []struct {
+		name     string
+		progress hub.Progress
+		reported time.Duration // ago; 0: never
+		state    State
+		summary  string
+	}{
+		{"installing", hub.Progress{Step: "Install NixOS", Time: now.Add(-time.Minute)}, 0, Busy, "joining: Install NixOS"},
+		{"stopped", hub.Progress{Step: "Boot installer", Failed: true, Time: now.Add(-time.Minute)}, 0, Failed, "join stopped at: Boot installer"},
+		{"reported since", hub.Progress{Step: "Wait for its first report", Time: now.Add(-time.Minute)}, time.Second, OK, "up to date at 2222222"},
+		{"abandoned long ago", hub.Progress{Step: "Boot installer", Time: now.Add(-3 * time.Hour)}, 0, Offline, "has never reported (set vex.agent.hubUrl)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := hub.Store{Dir: t.TempDir()}
+			_ = os.MkdirAll(filepath.Join(store.RepoDir(), "hosts", "desk"), 0o755)
+			_ = os.WriteFile(filepath.Join(store.RepoDir(), "hosts", "desk", "host-key.pub"), []byte("x"), 0o644)
+			if tc.reported != 0 {
+				writeJSON(t, filepath.Join(store.Dir, "reports", "desk.json"), hub.Stored{Report: &status.Report{Host: "desk", Comin: comin(done(newRev))}, ReceivedAt: now.Add(-tc.reported)})
+			}
+			if err := store.SaveProgress("desk", tc.progress); err != nil {
+				t.Fatal(err)
+			}
+			builder := filepath.Join(t.TempDir(), "status.json")
+			writeJSON(t, builder, hub.Builder{Main: newRev})
+			h := Build(Source{Store: store, BuilderStatus: builder}, now).Hosts[0]
+			if h.State != tc.state || h.Summary != tc.summary {
+				t.Fatalf("got %s %q, want %s %q", h.State.Name(), h.Summary, tc.state.Name(), tc.summary)
+			}
+		})
+	}
+}

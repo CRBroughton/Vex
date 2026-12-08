@@ -103,6 +103,43 @@ func (s Store) saveReport(st *Stored) error {
 	return writeAtomic(filepath.Join(s.reports(), st.Report.Host+".json"), data)
 }
 
+// Progress is how far vex join has got with a machine: the step it is on,
+// or the one it stopped at.
+type Progress struct {
+	Step   string    `json:"step"`
+	Failed bool      `json:"failed,omitempty"`
+	Time   time.Time `json:"time"`
+}
+
+func (s Store) progress() string { return filepath.Join(s.Dir, "progress") }
+
+// SaveProgress records a machine's join step.
+func (s Store) SaveProgress(host string, p Progress) error {
+	if err := os.MkdirAll(s.progress(), 0o755); err != nil {
+		return err
+	}
+	data, _ := json.Marshal(p)
+	return writeAtomic(filepath.Join(s.progress(), host+".json"), data)
+}
+
+// Progress returns every machine's latest join step.
+func (s Store) Progress() map[string]Progress {
+	out := map[string]Progress{}
+	entries, _ := os.ReadDir(s.progress())
+	for _, e := range entries {
+		host, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(s.progress(), e.Name()))
+		var p Progress
+		if err == nil && json.Unmarshal(data, &p) == nil {
+			out[host] = p
+		}
+	}
+	return out
+}
+
 // Events returns the newest n events, oldest first.
 func (s Store) Events(n int) []Event {
 	data, err := os.ReadFile(s.events())

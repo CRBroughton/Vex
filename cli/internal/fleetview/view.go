@@ -40,6 +40,7 @@ type Host struct {
 	Build           *hub.BuilderHost // nil: the builder has no result for it
 	Modules         []string         // from its vex.json
 	Users           []string
+	Joining         *hub.Progress // vex join's latest step, until the machine reports
 }
 
 // View is the fleet at one moment.
@@ -95,6 +96,7 @@ func Build(src Source, now time.Time) *View {
 	}
 
 	reports := src.Store.Reports()
+	progress := src.Store.Progress()
 	names := map[string]bool{}
 	for h := range reports {
 		names[h] = true
@@ -119,6 +121,10 @@ func Build(src Source, now time.Time) *View {
 			continue
 		}
 		h := &Host{Name: name, Report: reports[name]}
+		if p, ok := progress[name]; ok && now.Sub(p.Time) < joinFresh &&
+			(h.Report == nil || h.Report.ReceivedAt.Before(p.Time)) {
+			h.Joining = &p
+		}
 		if v.Builder != nil {
 			if b, ok := v.Builder.Hosts[name]; ok {
 				h.Build = &b
@@ -171,7 +177,19 @@ func firstLine(s string) string {
 }
 
 // derive sets a host's state, summary and deployed commit.
+// joinFresh is how long a vex join step stands in for a machine's state:
+// longer than any install, short enough to forget an abandoned one.
+const joinFresh = 2 * time.Hour
+
 func (v *View) derive(h *Host) {
+	if p := h.Joining; p != nil {
+		if p.Failed {
+			h.State, h.Summary = Failed, "join stopped at: "+p.Step
+		} else {
+			h.State, h.Summary = Busy, "joining: "+p.Step
+		}
+		return
+	}
 	if h.Report == nil {
 		h.State, h.Summary = Offline, "has never reported (set vex.agent.hubUrl)"
 		v.deriveBuildOnly(h)

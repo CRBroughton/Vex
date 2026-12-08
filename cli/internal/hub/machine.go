@@ -686,6 +686,20 @@ func (h *Hub) machineHandler(cat *catalog.Catalog) http.Handler {
 				h.Log.Printf("%s removed machine %s (%.7s)", req.Author, req.Name, resp.Rev)
 				writeJSON(w, http.StatusOK, resp)
 			}
+		case "/v1/machine/progress":
+			var req ProgressRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, EditResponse{Error: err.Error(), UserError: true})
+				return
+			}
+			switch err := h.JoinProgress(req); {
+			case errors.As(err, &ue):
+				writeJSON(w, http.StatusUnprocessableEntity, EditResponse{Error: err.Error(), UserError: true})
+			case err != nil:
+				writeJSON(w, http.StatusInternalServerError, EditResponse{Error: err.Error()})
+			default:
+				writeJSON(w, http.StatusOK, EditResponse{})
+			}
 		case "/v1/hardware":
 			var req HardwareRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -717,6 +731,40 @@ func SendMachine(socket string, req MachineRequest) (MachineResponse, error) {
 func SendRemove(socket string, req RemoveRequest) (EditResponse, error) {
 	var out EditResponse
 	return out, post(socket, "/v1/machine/remove", req, &out)
+}
+
+// ProgressRequest is a step of vex join, for the dashboard.
+type ProgressRequest struct {
+	Name   string `json:"name"`
+	Step   string `json:"step"`
+	Failed bool   `json:"failed,omitempty"`
+	Author string `json:"author"`
+}
+
+// JoinProgress records how far vex join has got with a machine: the
+// dashboard shows it until the machine first reports, and the feed logs it.
+func (h *Hub) JoinProgress(req ProgressRequest) error {
+	if err := onboard.CheckName(req.Name); err != nil {
+		return fleet.UserError{Err: err}
+	}
+	step := strings.TrimSpace(req.Step)
+	if step == "" || len(step) > 200 || strings.ContainsAny(step, "\n\r") {
+		return fleet.UserError{Err: errors.New("a step is one short line")}
+	}
+	if err := h.Store.SaveProgress(req.Name, Progress{Step: step, Failed: req.Failed, Time: h.now()}); err != nil {
+		return err
+	}
+	text, level := "joining: "+step, "info"
+	if req.Failed {
+		text, level = "join stopped: "+step, "error"
+	}
+	return h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: level, Text: text}})
+}
+
+// SendProgress sends a vex join step to the hub.
+func SendProgress(socket string, req ProgressRequest) (EditResponse, error) {
+	var out EditResponse
+	return out, post(socket, "/v1/machine/progress", req, &out)
 }
 
 // SendHardware sends a machine's hardware.nix to the hub.

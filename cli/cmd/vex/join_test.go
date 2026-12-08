@@ -26,10 +26,11 @@ type fakeJoin struct {
 	hardware    string
 	ran         []string
 	whoami      string
-	refuse      string // an error the server gives for machine new
-	cache       bool   // the server offers its store over SSH
-	cacheNow    bool   // ... trusting new host keys at once
-	installer   string // the script run on the installer, and its stdin
+	refuse      string   // an error the server gives for machine new
+	cache       bool     // the server offers its store over SSH
+	cacheNow    bool     // ... trusting new host keys at once
+	progress    []string // steps sent to the hub
+	installer   string   // the script run on the installer, and its stdin
 	installerIn []byte
 }
 
@@ -65,6 +66,9 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 		_ = json.Unmarshal(stdin, &hr)
 		f.hardware = hr.Content
 		return json.Marshal(hub.EditResponse{Rev: "fff0000"})
+	case name == "ssh" && strings.Contains(cmd, "vex@server machine progress "):
+		f.progress = append(f.progress, cmd[strings.Index(cmd, "progress ")+len("progress "):])
+		return nil, nil
 	case name == "ssh" && strings.HasSuffix(cmd, "vex@server status"):
 		return []byte("fleet  abc1234 add machine\n\n● vex-server  abc1234  just now  up to date\n● " + f.asked.Name + "  abc1234  just now  up to date\n"), nil
 	case name == "ssh" && strings.Contains(cmd, "root@10.0.0.9 set -e"):
@@ -255,5 +259,22 @@ func TestJoinReplace(t *testing.T) {
 	}
 	if !f.asked.Replace {
 		t.Fatal("--replace did not reach the server")
+	}
+}
+
+func TestJoinTellsTheDashboard(t *testing.T) {
+	f, id := newFakeJoin(t)
+	f.cache, f.cacheNow = true, true
+	if out, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	want := []string{
+		"laptop 'Boot installer'",
+		"laptop 'Install NixOS from server’s cache'",
+		"laptop 'Commit hardware config'",
+		"laptop 'Wait for its first report'",
+	}
+	if strings.Join(f.progress, "|") != strings.Join(want, "|") {
+		t.Fatalf("progress:\n%s", strings.Join(f.progress, "\n"))
 	}
 }

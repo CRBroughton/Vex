@@ -228,6 +228,18 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// progress tells the hub which step the join is on, for the dashboard. It
+// is only a display: a failure to send it changes nothing.
+func (j joiner) progress(name, step string, failed bool) {
+	args := []string{"machine", "progress"}
+	if failed {
+		args = append(args, "--failed")
+	}
+	// One shell word on the server's side: no apostrophes inside.
+	step = "'" + strings.ReplaceAll(step, "'", "’") + "'"
+	_, _ = j.ssh(nil, j.server, append(args, name, step)...)
+}
+
 // inFleet reports whether the fleet has a machine of this name.
 func (j joiner) inFleet(name string) bool {
 	out, err := j.ssh(nil, j.server, "list")
@@ -372,6 +384,12 @@ func (j joiner) join() error {
 	}
 	if resp.Error != "" {
 		return errors.New(resp.Error)
+	}
+	// From here on the dashboard shows each step (ssh -t vex@server).
+	j.ui.onStep = func(step string) { j.progress(name, step, false) }
+	j.ui.onFail = func(step string) { j.progress(name, step, true) }
+	if resp.CacheNow {
+		j.ui.drop("trust") // the server trusts the new key already
 	}
 	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
 
