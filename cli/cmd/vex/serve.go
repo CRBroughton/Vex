@@ -122,6 +122,13 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	if os.Getenv("SSH_CONNECTION") != "" { // a person, not a join the hub runs
+		how := "dashboard"
+		if len(words) > 0 {
+			how = words[0]
+		}
+		_ = cfg.store.MarkSeen(p.Name, how)
+	}
 	if len(words) == 0 {
 		if isTerminal(stdin) {
 			return runDashboard(cfg, p, stderr)

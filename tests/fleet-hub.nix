@@ -164,6 +164,26 @@ pkgs.testers.runNixOSTest {
         out = server.succeed(probe)
         assert '"Disks":[{' in out and '"error"' not in out, out
 
+    with subtest("an admin adds someone and revokes them; sshd follows at once"):
+        import json
+        client.succeed("ssh-keygen -q -t ed25519 -N ''' -C zoe@laptop -f /root/zoe")
+        zoe = client.succeed("cat /root/zoe.pub").strip()
+        def people(req):
+            req["actor"], req["author"] = "ada", "ada <ada@fleet>"
+            return server.succeed(f"curl -s --unix-socket /run/vex/hub.sock -d '{json.dumps(req)}' http://hub/v1/people")
+        out = people({"op": "add", "name": "zoe", "key": zoe, "hosts": ["client"]})
+        assert '"rev"' in out, out
+        out = client.succeed(f"{ssh} -i /root/zoe vex@server whoami")
+        assert out.startswith("zoe; may change hosts client"), out
+        server.succeed(
+            "git -c safe.directory='*' -C /srv/fleet.git log -1 --format='%an %s' main | grep -qx 'ada ✨ feat: add zoe to the fleet'",
+        )
+        out = people({"op": "revoke", "name": "ada"})
+        assert "cannot revoke yourself" in out, out
+        out = people({"op": "revoke", "name": "zoe"})
+        assert '"rev"' in out, out
+        client.fail(f"{ssh} -i /root/zoe vex@server whoami")
+
     with subtest("an edit over ssh is pushed to the fleet repo as its author"):
         out = client.succeed(f"{ssh} -i /root/ada vex@server add client tailscale authKeyFile=/run/k")
         assert "add tailscale to client" in out, out

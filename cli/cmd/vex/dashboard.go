@@ -25,7 +25,8 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 		Person: p,
 		Load: func() tui.Snapshot {
 			f, _ := fleet.Load(cfg.store.RepoDir())
-			return tui.Snapshot{View: cfg.view(p, 300), Fleet: f, Catalog: cat}
+			people, _ := access.Load(cfg.store.RepoDir())
+			return tui.Snapshot{View: cfg.view(p, 300), Fleet: f, Catalog: cat, People: people, Seen: cfg.store.Seen()}
 		},
 		Edit: func(e fleet.Edit) (string, error) {
 			if err := p.CanEdit(e.Target); err != nil {
@@ -41,8 +42,23 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 			return resp.Rev, nil
 		},
 	}
+	deps.People = func(req hub.PeopleRequest) (hub.EditResponse, error) {
+		req.Actor, req.Author = p.Name, p.Author()
+		resp, err := hub.SendPeople(cfg.socket, req)
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		return resp, err
+	}
 	if p.Admin() {
 		addJoin(&deps, cfg, p)
+		deps.RemoveMachine = func(name string) (string, error) {
+			resp, err := hub.SendRemove(cfg.socket, hub.RemoveRequest{Name: name, Author: p.Author()})
+			if err == nil && resp.Error != "" {
+				err = errors.New(resp.Error)
+			}
+			return resp.Message, err
+		}
 	}
 	prog := tea.NewProgram(tui.New(deps), tea.WithAltScreen(), tea.WithInput(os.Stdin), tea.WithOutput(os.Stdout))
 	if _, err := prog.Run(); err != nil {

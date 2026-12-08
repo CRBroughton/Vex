@@ -99,7 +99,7 @@ func (m Model) View() string {
 
 	left := lipgloss.JoinVertical(lipgloss.Left,
 		box(" Fleet ", m.fleetLines(leftW-3), leftW, fleetH, false),
-		box(" Hosts ", m.hostLines(leftW-3, topH-fleetH-2), leftW, topH-fleetH, m.focus == focusHosts),
+		box(m.sideTitle(), m.sideLines(leftW-3, topH-fleetH-2), leftW, topH-fleetH, m.focus == focusHosts),
 	)
 	main := m.mainBox(rightW, topH)
 	top := lipgloss.JoinHorizontal(lipgloss.Top, left, main)
@@ -184,6 +184,14 @@ func (m Model) mainBox(w, h int) string {
 	switch {
 	case m.join != nil && m.join.open:
 		return box(m.joinTitle(), m.joinLines(inner, rows), w, h, true)
+	case m.typed != nil:
+		return box(" "+bold.Render(m.typed.title)+" ", m.typedLines(), w, h, true)
+	case m.pick != nil:
+		return box(" "+bold.Render("Machines")+" ", m.pickLines(inner), w, h, true)
+	case m.add != nil:
+		return box(" "+bold.Render("Add someone")+" ", m.addLines(inner), w, h, true)
+	case m.side == sidePeople && !m.help:
+		return box(m.personTitle(), m.personLines(inner, rows), w, h, m.focus == focusMain)
 	case m.help:
 		lines = helpLines()
 	case host == nil:
@@ -542,6 +550,14 @@ func (m Model) footer() string {
 	switch {
 	case m.join != nil && m.join.open:
 		return dim.Render(fit(m.joinKeys(), m.w))
+	case m.typed != nil:
+		return dim.Render(fit("enter "+m.typed.verb+"  esc stop", m.w))
+	case m.pick != nil:
+		return dim.Render(fit("↑↓ move  space check  enter save  esc stop", m.w))
+	case m.add != nil:
+		return dim.Render(fit("enter next  ↑↓ move  esc stop", m.w))
+	case m.ask != nil:
+		return bold.Render(m.ask.label) + string(m.ask.text) + inverse.Render(" ")
 	case m.input != nil:
 		return bold.Render(m.input.label) + string(m.input.text) + inverse.Render(" ")
 	case m.confirm != nil:
@@ -554,7 +570,10 @@ func (m Model) footer() string {
 		}
 		return green.Render(m.flash)
 	}
-	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  r refresh  ? help  q quit"
+	keys := "←→ panels  ↑↓ move  [ ] tabs  n new machine  X remove  p people  ? help  q quit"
+	if m.side == sidePeople {
+		keys = m.peopleKeysHelp()
+	}
 	if m.tab == tabModules {
 		keys = m.moduleKeys() + "  ·  ● this machine  ★ user's default  ✦ changed here  ○ off  ·  ? help"
 	}
@@ -577,6 +596,9 @@ func helpLines() []string {
 		"                (empty value: back to the default)",
 		"  pgup pgdn     scroll further",
 		"  n             add a machine (admins): the server installs it",
+		"  X             remove the selected machine (admins; type its name)",
+		"  p             people: access, keys, home settings (Access, Modules, Machines)",
+		"                a add key  d remove key  m machines  A admin  X revoke  + add someone",
 		"  r             refresh now (it refreshes every 2 seconds)",
 		"  q             quit",
 		"",
@@ -606,4 +628,11 @@ func (m Model) moduleKeys() string {
 		return "space on: this machine or all of " + row.user + "'s"
 	}
 	return "space on"
+}
+
+func (m Model) sideLines(w, n int) []string {
+	if m.side == sidePeople {
+		return m.peopleLines(w, n)
+	}
+	return m.hostLines(w, n)
 }

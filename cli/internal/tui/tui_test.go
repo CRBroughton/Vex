@@ -104,6 +104,10 @@ func (h *harness) press(keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyDown}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "backspace":
+			msg = tea.KeyMsg{Type: tea.KeyBackspace}
+		case "up":
+			msg = tea.KeyMsg{Type: tea.KeyUp}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -111,7 +115,7 @@ func (h *harness) press(keys ...string) {
 		h.m, cmd = h.update(msg)
 		if cmd != nil {
 			switch done := cmd().(type) {
-			case editDoneMsg, probeDoneMsg, joinStartedMsg:
+			case editDoneMsg, probeDoneMsg, joinStartedMsg, peopleDoneMsg:
 				h.m, _ = h.update(done)
 			}
 		}

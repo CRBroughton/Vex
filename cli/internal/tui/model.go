@@ -6,6 +6,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,8 @@ type Snapshot struct {
 	View    *fleetview.View
 	Fleet   *fleet.Fleet // nil if the repo clone can't be read
 	Catalog *catalog.Catalog
+	People  *access.File        // fleet.json; nil: not shown
+	Seen    map[string]hub.Seen // when each person last used ssh vex@server
 }
 
 // Deps is how the dashboard reads the fleet and changes it.
@@ -39,6 +42,11 @@ type Deps struct {
 	InstallKey string   // the line a machine lets in for the server
 	Server     string   // this server's name, for commands shown
 	Kinds      []Choice // what a machine can be
+
+	// People changes fleet.json (Actor and Author are filled in);
+	// RemoveMachine takes a machine out of the fleet (admins).
+	People        func(hub.PeopleRequest) (hub.EditResponse, error)
+	RemoveMachine func(name string) (message string, err error)
 }
 
 const (
@@ -74,6 +82,15 @@ type Model struct {
 	help    bool
 	join    *joinForm // adding a machine
 
+	side   int    // hosts or people, on the left
+	person string // selected person; "" is "+ add someone"
+	ptab   int    // the person's tab
+	psel   int    // selected row in it
+	typed  *typedConfirm
+	ask    *askLine
+	pick   *hostPick
+	add    *addForm
+
 	flash    string
 	flashErr bool
 	busy     bool // an edit is on its way to the hub
@@ -84,6 +101,7 @@ type Model struct {
 type pending struct {
 	question string
 	edit     fleet.Edit
+	people   *hub.PeopleRequest // instead of edit
 }
 
 // choice asks where a change to one of a user's defaults goes: this machine
@@ -122,6 +140,9 @@ func New(d Deps) Model {
 	m := Model{deps: d, snap: d.Load(), w: 100, h: 30}
 	if hs := m.hosts(); len(hs) > 0 {
 		m.host = hs[0].Name
+	}
+	if ps := m.people(); len(ps) > 0 {
+		m.person = ps[0]
 	}
 	return m
 }
@@ -204,6 +225,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
+	case peopleDoneMsg:
+		return m.peopleDone(msg), nil
 	case probeDoneMsg, joinStartedMsg:
 		m = m.joinUpdate(msg)
 		return m.spin()
@@ -243,6 +266,18 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.join != nil && m.join.open {
 		return m.joinKey(k)
 	}
+	if m.typed != nil {
+		return m.typedKey(k)
+	}
+	if m.pick != nil {
+		return m.pickKey(key)
+	}
+	if m.add != nil {
+		return m.addKey(k)
+	}
+	if m.ask != nil {
+		return m.askKey(k)
+	}
 	if m.input != nil {
 		return m.inputKey(k)
 	}
@@ -252,9 +287,12 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.confirm != nil {
 		switch key {
 		case "y", "Y", "enter":
-			e := m.confirm.edit
+			c := m.confirm
 			m.confirm = nil
-			return m.send(e)
+			if c.people != nil {
+				return m.sendPeople(*c.people)
+			}
+			return m.send(c.edit)
 		default:
 			m.confirm = nil
 			m.flash = "cancelled"
@@ -268,7 +306,30 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	m.flash = ""
 
+	if m.side == sidePeople {
+		if mm, cmd, ok := m.peopleKey(key); ok {
+			return mm, cmd
+		}
+		switch key { // a host's keys mean nothing here
+		case " ", "a", "d", "e", "[", "]", "1", "2", "3", "4", "X":
+			return m, nil
+		}
+	}
 	switch key {
+	case "p":
+		if m.snap.People != nil {
+			m.side = 1 - m.side
+			m.scroll = 0
+			if m.side == sidePeople && !slices.Contains(m.people(), m.person) {
+				m.movePerson(0)
+			}
+		}
+		return m, nil
+	case "X":
+		if m.side == sideHosts {
+			return m.confirmRemoveMachine()
+		}
+		return m, nil
 	case "q":
 		return m, tea.Quit
 	case "?":
@@ -318,6 +379,16 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) move(d int) {
+	if m.side == sidePeople {
+		if m.focus == focusHosts {
+			m.movePerson(d)
+			return
+		}
+		if m.focus == focusMain {
+			m.psel = min(max(m.psel+d, 0), max(0, m.personRows()-1))
+			return
+		}
+	}
 	switch {
 	case m.focus == focusHosts:
 		hs := m.hosts()

@@ -246,11 +246,18 @@ ssh vex@<server> install-key | ssh root@192.168.1.40 'cat >> .ssh/authorized_key
 
 or give the output of `ssh vex@<server> install-key` to a cloud provider as the machine's SSH key.
 
-To take a machine out of the fleet, `ssh vex@<server> machine remove <name>` (admins): its files and secrets go, the shared secrets are re-encrypted without its key, it leaves `fleet.json`, and with an OAuth client its Tailscale device goes too. Rejoining a wiped machine under the same name, `vex join` offers to replace the old one (`--replace` without a terminal), in one commit.
+To take a machine out of the fleet, `ssh vex@<server> machine remove <name>` (admins), or `X` on it in the dashboard: its files and secrets go, the shared secrets are re-encrypted without its key, it leaves `fleet.json`, and with an OAuth client its Tailscale device goes too. Rejoining a wiped machine under the same name, `vex join` offers to replace the old one (`--replace` without a terminal), in one commit.
 
 Give `vex setup` a Tailscale OAuth client (Auth Keys and Devices Core write scopes, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
 
 One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
+
+People are managed from the dashboard too: `p` switches the left panel from hosts to people. For each person:
+- **Access:** their role, their machines, their SSH keys (`a` add, `d` remove) and when they last connected. Admins also choose their machines (`m`), make them admin or not (`A`) and revoke them (`X`, typing their name).
+- **Modules:** their home settings (`users/<name>/vex.json`), on every machine they use.
+- **Machines:** the machines they may change; `enter` goes to one.
+
+`+ add someone` asks for a name, an SSH key, what they may change, and whether to make their home settings. Every change is one commit as you, and `ssh vex@server` follows it at once. Anyone may add and remove their own keys, but not their last one. Admins cannot revoke themselves or stop being admin themselves, and the fleet keeps at least one admin. Admins are also `secrets/admins.nix`, which can open every secret: when the admins change, it is rewritten and the secrets the server can open are re-encrypted. A machine's own key (`secrets/hosts/<name>.age`) only admins can open, so run `just rekey` with an admin key afterwards; the dashboard says when. Revoking someone cannot unlearn what they read: rotate those secrets.
 
 `ssh vex@server` (the dashboard, and edits as you) only works from the tailnet: `vex.server.hub.sshFrom`. Who may do what is `fleet.json`; only admins add machines.
 
