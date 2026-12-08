@@ -32,6 +32,7 @@ type EditRequest struct {
 // EditResponse is the pushed commit, or why not.
 type EditResponse struct {
 	Rev       string `json:"rev,omitempty"`
+	Message   string `json:"message,omitempty"` // anything else to say (machine remove: Tailscale)
 	Error     string `json:"error,omitempty"`
 	UserError bool   `json:"userError,omitempty"` // the edit itself is wrong; retrying won't help
 }
@@ -101,6 +102,7 @@ func (h *Hub) ServeEdits(ctx context.Context, socket string, cat *catalog.Catalo
 	mux.Handle("/v1/edit", h.editHandler(cat))
 	mux.Handle("/v1/machine", h.machineHandler(cat))
 	mux.Handle("/v1/hardware", h.machineHandler(cat))
+	mux.Handle("/v1/machine/remove", h.machineHandler(cat))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,6 +26,7 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   unset <target> <module>.<option>             back to its default
   whoami                                       who you are and what you may change
   machine new|hardware                         (admins; used by vex join) add a machine
+  machine remove <name>                        (admins) take a machine out of the fleet
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
 
@@ -297,8 +299,27 @@ func serveMachine(cfg serveConfig, p *access.Person, args []string, stdin io.Rea
 		}
 		return 0
 	}
+	if len(args) == 2 && args[0] == "remove" {
+		if !p.Admin() {
+			fmt.Fprintf(stderr, "error: %s may not remove machines (only admins, fleet.json)\n", p.Name)
+			return 1
+		}
+		resp, err := hub.SendRemove(cfg.socket, hub.RemoveRequest{Name: args[1], Author: p.Author()})
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "removed %s (%.7s); wipe or switch it off, it no longer gets updates\n", args[1], resp.Rev)
+		if resp.Message != "" {
+			fmt.Fprintln(stdout, resp.Message)
+		}
+		return 0
+	}
 	if len(args) != 1 || (args[0] != "new" && args[0] != "hardware") {
-		fmt.Fprintln(stderr, "usage: machine new|hardware < request.json (vex join sends these)")
+		fmt.Fprintln(stderr, "usage: machine remove <name>, or machine new|hardware < request.json (vex join sends these)")
 		return 2
 	}
 	if !p.Admin() {

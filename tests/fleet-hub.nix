@@ -228,6 +228,20 @@ pkgs.testers.runNixOSTest {
         client.succeed(f"echo '{hw}' | {ssh} -i /root/ada vex@server machine hardware")
         server.succeed("git -c safe.directory='*' -C /srv/fleet.git show main:hosts/laptop/hardware.nix | grep -q '{ ... }'")
 
+    with subtest("an admin removes a machine with ssh vex@server machine remove"):
+        out = client.fail(f"{ssh} -i /root/sam vex@server machine remove laptop 2>&1")
+        assert "may not remove machines" in out, out
+        out = client.succeed(f"{ssh} -i /root/ada vex@server machine remove laptop")
+        assert "removed laptop" in out, out
+        server.succeed(
+            "git -c safe.directory='*' -C /srv/fleet.git log -1 --format='%an %s' main | grep -qx 'ada 🔥 chore: remove machine laptop'",
+            "! git -c safe.directory='*' -C /srv/fleet.git show main:hosts/laptop/vex.json",
+            # The shared secret no longer opens with the removed machine's key.
+            "! git -c safe.directory='*' -C /srv/fleet.git show main:secrets/tailscale-key.age | age -d -i /root/laptop-key",
+        )
+        out = client.fail(f"{ssh} -i /root/ada vex@server machine remove server 2>&1")
+        assert "fleet server" in out, out
+
     with subtest("a machine's host key fetches from the server's store over ssh (installs)"):
         # What vex join gives the installer: the store as nix-ssh, the
         # server's host key pinned, the machine's own host key to sign in.

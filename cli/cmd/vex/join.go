@@ -33,6 +33,8 @@ anything not given as a flag.
   --disk=<device>         disk to install to (WIPED)
   --wipe=<host>           confirms the wipe without asking (the machine's name)
   --keep                  the machine already runs NixOS: take it over, no wipe
+  --replace               a machine of this name is in the fleet (rejoining after a wipe):
+                          take its place, in the same commit
   --identity=<file>       your SSH private key (default ~/.ssh/id_ed25519), opens the host key
 `
 
@@ -226,6 +228,20 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// inFleet reports whether the fleet has a machine of this name.
+func (j joiner) inFleet(name string) bool {
+	out, err := j.ssh(nil, j.server, "list")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && f[0] == name {
+			return true
+		}
+	}
+	return false
+}
+
 // serverName is the fleet server's host: vex@vex-server → vex-server.
 func (j joiner) serverName() string { return j.server[strings.Index(j.server, "@")+1:] }
 
@@ -275,7 +291,19 @@ func (j joiner) join() error {
 	if err := onboard.CheckName(name); err != nil {
 		return err
 	}
-	req := hub.MachineRequest{Name: name, Probe: p}
+	req := hub.MachineRequest{Name: name, Probe: p, Replace: has(j.flags, "replace")}
+	if !req.Replace && j.ask.term != nil && j.inFleet(name) {
+		// A machine rejoining after a wipe: offer to take its place.
+		fmt.Fprint(j.out, "\n"+box("! "+name+" is already in the fleet", []string{
+			"Replace it? The old one leaves the fleet in the same commit",
+			"(its files, secrets and Tailscale device), and this machine",
+			"takes its name."}, cAmber))
+		ok, err := j.ask.ask("replace", "Type "+name+" to replace it", "")
+		if err != nil || ok != name {
+			return errors.New("stopped; nothing was changed")
+		}
+		req.Replace = true
+	}
 	srv := j.serverName()
 	switch {
 	case j.flags["new-user"] != "":

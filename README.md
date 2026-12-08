@@ -238,7 +238,9 @@ vex join 192.168.1.40      # each machine after: probe, files, install, first re
 
 It pushes the repo, installs NixOS with nixos-anywhere, and waits until `ssh vex@<server>` answers over the tailnet. `vex join` asks the same questions, plus what the machine is (laptop, desktop, server). The server then writes the machine's files and host key, and re-encrypts the shared secrets for it. Your computer installs it, fetching the fleet's builds from the server over SSH (with the new machine's host key, since it is not on the tailnet yet) rather than building. Then `join` waits for the machine's first report. Both ask before wiping a disk; `--keep` takes over a machine that already runs NixOS instead.
 
-Give `vex setup` a Tailscale OAuth client (Auth Keys write scope, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
+To take a machine out of the fleet, `ssh vex@<server> machine remove <name>` (admins): its files and secrets go, the shared secrets are re-encrypted without its key, it leaves `fleet.json`, and with an OAuth client its Tailscale device goes too. Rejoining a wiped machine under the same name, `vex join` offers to replace the old one (`--replace` without a terminal), in one commit.
+
+Give `vex setup` a Tailscale OAuth client (Auth Keys and Devices Core write scopes, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
 
 One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
 

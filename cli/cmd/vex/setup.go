@@ -276,7 +276,8 @@ func (s *setuper) askTailscale() (tailscale, error) {
 `)
 	fmt.Fprintln(s.out, indent(onboard.ACLPolicy("autogroup:admin", "the fleet server"), "    "))
 	fmt.Fprint(s.out, `  Then, at https://login.tailscale.com/admin/settings/oauth, generate an
-  OAuth client with the Auth Keys write scope and tag:fleet, and paste it
+  OAuth client with the Auth Keys and Devices Core write scopes and
+  tag:fleet (Devices lets the server remove a machine's old device), and paste it
   here as id:secret. (Or paste a reusable auth key, tskey-auth-…, for all
   machines to share.)
 `)

@@ -247,3 +247,13 @@ func TestJoinCacheNowDoesNotWait(t *testing.T) {
 		t.Fatalf("installer script: %s", f.installer)
 	}
 }
+
+func TestJoinReplace(t *testing.T) {
+	f, id := newFakeJoin(t)
+	if _, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", map[string]string{"replace": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.asked.Replace {
+		t.Fatal("--replace did not reach the server")
+	}
+}

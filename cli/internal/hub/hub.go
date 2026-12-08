@@ -39,9 +39,19 @@ type Hub struct {
 	HTTP     *http.Client // for the Tailscale API; nil: a default client
 	Log      *log.Logger
 	Now      func() time.Time // for tests
+	Name     string           // this machine's name in the fleet; empty: its host name
 
 	mu      sync.Mutex
 	builder *Builder
+}
+
+// hostName is the machine the hub runs on.
+func (h *Hub) hostName() string {
+	if h.Name != "" {
+		return h.Name
+	}
+	name, _ := os.Hostname()
+	return name
 }
 
 func (h *Hub) now() time.Time {

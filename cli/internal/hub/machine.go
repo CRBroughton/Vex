@@ -36,6 +36,9 @@ type MachineRequest struct {
 	Disk    string          `json:"disk"`
 	Probe   onboard.Probe   `json:"probe"`
 	Author  string          `json:"author"`
+	// Replace: a machine of this name is in the fleet; take it out in
+	// the same commit (vex join --replace, after a wipe).
+	Replace bool `json:"replace,omitempty"`
 }
 
 // NewUser is someone new the machine is for: they get users/<name>/vex.json
@@ -84,12 +87,28 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	if err := h.Repo.Sync(); err != nil {
 		return MachineResponse{}, err
 	}
+	var removed []string
+	replaced := ""
+	msg := fmt.Sprintf("✨ feat: add machine %s", req.Name)
+	if _, err := os.Stat(filepath.Join(h.Repo.Dir, "hosts", req.Name)); err == nil && req.Replace {
+		var ts string
+		removed, ts, err = h.removeMachine(req.Name, true)
+		if err != nil {
+			h.discard(removed)
+			return MachineResponse{}, err
+		}
+		replaced, msg = ts, fmt.Sprintf("✨ feat: replace machine %s", req.Name)
+	}
 	resp, written, err := h.addMachine(cat, req)
+	written = append(removed, written...)
 	if err != nil {
 		h.discard(written)
 		return MachineResponse{}, err
 	}
-	rev, err := h.Repo.Commit(fmt.Sprintf("✨ feat: add machine %s", req.Name), req.Author, written...)
+	if replaced != "" {
+		resp.Tailscale += "; " + replaced
+	}
+	rev, err := h.Repo.Commit(msg, req.Author, written...)
 	if err == nil {
 		err = h.Repo.Push()
 	}
@@ -104,6 +123,189 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info",
 		Text: fmt.Sprintf("%s: added machine %s (%.7s)", name, req.Name, rev)}})
 	return resp, nil
+}
+
+// RemoveRequest takes a machine out of the fleet.
+type RemoveRequest struct {
+	Name   string `json:"name"`
+	Author string `json:"author"`
+}
+
+// RemoveMachine takes a machine out of the fleet repo and pushes: its
+// files and secrets go, the shared secrets are re-encrypted without its
+// key, it leaves fleet.json, and its Tailscale device goes (with an OAuth
+// client). The machine itself is untouched: wipe or switch it off.
+func (h *Hub) RemoveMachine(req RemoveRequest) (EditResponse, error) {
+	unlock, err := gitrepo.Lock(h.Store.RepoLock())
+	if err != nil {
+		return EditResponse{}, err
+	}
+	defer unlock()
+	if err := h.Repo.Sync(); err != nil {
+		return EditResponse{}, err
+	}
+	changed, ts, err := h.removeMachine(req.Name, false)
+	if err != nil {
+		h.discard(changed)
+		return EditResponse{}, err
+	}
+	rev, err := h.Repo.Commit(fmt.Sprintf("🔥 chore: remove machine %s", req.Name), req.Author, changed...)
+	if err == nil {
+		err = h.Repo.Push()
+	}
+	if err != nil {
+		h.discard(changed)
+		return EditResponse{}, err
+	}
+	name, _, _ := strings.Cut(req.Author, " <")
+	text := fmt.Sprintf("%s: removed machine %s (%.7s)", name, req.Name, rev)
+	if ts != "" {
+		text += "; " + ts
+	}
+	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info", Text: text}})
+	return EditResponse{Rev: rev, Message: ts}, nil
+}
+
+// removeMachine deletes a machine's files in the clone and returns the
+// paths changed, for one commit. keepAccess leaves fleet.json alone: the
+// machine is being replaced by one of the same name.
+func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tailscale string, err error) {
+	dir := h.Repo.Dir
+	fail := func(format string, args ...any) ([]string, string, error) {
+		return changed, "", fleet.UserError{Err: fmt.Errorf(format, args...)}
+	}
+	if err := onboard.CheckName(name); err != nil {
+		return fail("%v", err)
+	}
+	hostDir := filepath.Join("hosts", name)
+	if _, err := os.Stat(filepath.Join(dir, hostDir, "vex.json")); err != nil {
+		return fail("no machine %s in the fleet (hosts/%s/vex.json)", name, name)
+	}
+	f, err := fleet.Load(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	if h := f.Hosts[name]; h != nil && h.Doc != nil && h.Doc.Object("modules") != nil && h.Doc.Object("modules").Has("server") {
+		return fail("%s is the fleet server; it cannot be removed this way", name)
+	}
+	if h.hostName() == name {
+		return fail("%s runs the hub; it cannot remove itself", name)
+	}
+
+	// The secrets the machine could read, to re-encrypt without it.
+	var shared []string
+	if pub, err := os.ReadFile(filepath.Join(dir, hostDir, "host-key.pub")); err == nil {
+		r, err := onboard.ReadRecipients(dir)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, s := range r.For(strings.TrimSpace(string(pub))) {
+			if s != "hosts/"+name+".age" && s != "hosts/"+name+"-tailscale.age" {
+				shared = append(shared, s)
+			}
+		}
+	}
+	if len(shared) > 0 && h.Identity == nil {
+		return nil, "", errors.New("the hub has no host key to re-encrypt secrets with (vex hub --host-key)")
+	}
+
+	for _, p := range []string{hostDir, "secrets/hosts/" + name + ".age", "secrets/hosts/" + name + "-tailscale.age"} {
+		if _, err := os.Lstat(filepath.Join(dir, p)); err != nil {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
+			return changed, "", err
+		}
+		changed = append(changed, p)
+	}
+	if !keepAccess {
+		if fj, ok, err := dropHost(dir, name); err != nil {
+			return changed, "", fmt.Errorf("fleet.json: %w", err)
+		} else if ok {
+			if err := writeRepoFile(dir, "fleet.json", fj); err != nil {
+				return changed, "", err
+			}
+			changed = append(changed, "fleet.json")
+		}
+	}
+	if len(shared) > 0 {
+		r, err := onboard.ReadRecipients(dir)
+		if err != nil {
+			return changed, "", err
+		}
+		done, err := onboard.Rekey(dir, r, h.Identity, shared)
+		changed = append(changed, done...)
+		if err != nil {
+			return changed, "", err
+		}
+	}
+	_ = os.Remove(filepath.Join(h.Store.reports(), name+".json"))
+	return changed, h.dropDevice(name), nil
+}
+
+// dropDevice removes the machine's Tailscale device, with the fleet's
+// OAuth client. It never fails the removal: it says what happened.
+func (h *Hub) dropDevice(name string) string {
+	enc, err := os.ReadFile(filepath.Join(h.Repo.Dir, "secrets", "tailscale-oauth.age"))
+	if err != nil || h.Identity == nil {
+		return ""
+	}
+	plain, err := onboard.Decrypt(enc, h.Identity)
+	if err != nil {
+		return "Tailscale device not removed: " + err.Error()
+	}
+	oc, err := onboard.ParseOAuthClient(string(plain))
+	if err != nil {
+		return "Tailscale device not removed: " + err.Error()
+	}
+	n, err := onboard.DeleteDevices(h.HTTP, oc, name)
+	switch {
+	case err != nil:
+		return "Tailscale device not removed (the OAuth client needs the devices:core scope): " + err.Error()
+	case n == 0:
+		return "no Tailscale device named " + name
+	}
+	return fmt.Sprintf("removed %d Tailscale device(s) named %s", n, name)
+}
+
+// dropHost takes a machine out of every person's hosts in fleet.json.
+func dropHost(dir, name string) ([]byte, bool, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "fleet.json"))
+	if err != nil {
+		return nil, false, nil
+	}
+	v, err := jsonx.Parse(data)
+	if err != nil {
+		return nil, false, err
+	}
+	doc, _ := v.(*jsonx.Object)
+	people := doc.Object("people")
+	if people == nil {
+		return nil, false, nil
+	}
+	changed := false
+	for _, p := range people.Keys() {
+		person := people.Object(p)
+		if person == nil {
+			continue
+		}
+		hosts, ok := person.Get("hosts")
+		list, isList := hosts.([]any)
+		if !ok || !isList {
+			continue
+		}
+		kept := []any{}
+		for _, h := range list {
+			if h != name {
+				kept = append(kept, h)
+			}
+		}
+		if len(kept) != len(list) {
+			person.Set("hosts", kept)
+			changed = true
+		}
+	}
+	return jsonx.Marshal(doc), changed, nil
 }
 
 // discard undoes a failed AddMachine: new files go, the clone resets.
@@ -124,7 +326,7 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 		return fail("%v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "hosts", req.Name)); err == nil {
-		return fail("hosts/%s already exists", req.Name)
+		return fail("hosts/%s already exists (vex join --replace takes its place)", req.Name)
 	}
 	f, err := fleet.Load(dir)
 	if err != nil {
@@ -467,6 +669,23 @@ func (h *Hub) machineHandler(cat *catalog.Catalog) http.Handler {
 				h.Log.Printf("%s added machine %s (%.7s)", req.Author, req.Name, resp.Rev)
 				writeJSON(w, http.StatusOK, resp)
 			}
+		case "/v1/machine/remove":
+			var req RemoveRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, EditResponse{Error: err.Error(), UserError: true})
+				return
+			}
+			resp, err := h.RemoveMachine(req)
+			switch {
+			case errors.As(err, &ue):
+				writeJSON(w, http.StatusUnprocessableEntity, EditResponse{Error: err.Error(), UserError: true})
+			case err != nil:
+				h.Log.Printf("removing machine %s failed: %v", req.Name, err)
+				writeJSON(w, http.StatusInternalServerError, EditResponse{Error: err.Error()})
+			default:
+				h.Log.Printf("%s removed machine %s (%.7s)", req.Author, req.Name, resp.Rev)
+				writeJSON(w, http.StatusOK, resp)
+			}
 		case "/v1/hardware":
 			var req HardwareRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -492,6 +711,12 @@ func (h *Hub) machineHandler(cat *catalog.Catalog) http.Handler {
 func SendMachine(socket string, req MachineRequest) (MachineResponse, error) {
 	var out MachineResponse
 	return out, post(socket, "/v1/machine", req, &out)
+}
+
+// SendRemove asks the hub to take a machine out of the fleet.
+func SendRemove(socket string, req RemoveRequest) (EditResponse, error) {
+	var out EditResponse
+	return out, post(socket, "/v1/machine/remove", req, &out)
 }
 
 // SendHardware sends a machine's hardware.nix to the hub.
@@ -523,7 +748,7 @@ func post(socket, path string, req, out any) error {
 // its host key (from the fleet repo), and its addresses off the tailnet,
 // public ones first.
 func (h *Hub) self() (name, key string, addrs []string) {
-	name, _ = os.Hostname()
+	name = h.hostName()
 	if pub, err := os.ReadFile(filepath.Join(h.Repo.Dir, "hosts", name, "host-key.pub")); err == nil {
 		key = strings.TrimSpace(string(pub))
 	}

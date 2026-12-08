@@ -108,7 +108,7 @@ func newMachineFleet(t *testing.T) machineFleet {
 	store := Store{Dir: t.TempDir()}
 	env := []string{"GIT_COMMITTER_NAME=vex", "GIT_COMMITTER_EMAIL=vex@hub"}
 	h := &Hub{Store: store, Repo: gitrepo.Repo{Dir: store.RepoDir(), Env: env}, RepoURL: origin,
-		Identity: server.Private, Log: log.New(io.Discard, "", 0)}
+		Identity: server.Private, Log: log.New(io.Discard, "", 0), Name: "server"}
 	if err := h.Sync(); err != nil {
 		t.Fatal(err)
 	}
