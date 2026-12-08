@@ -529,8 +529,13 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 	rest := []string{"--extra-files", files, "--generate-hardware-config", "nixos-generate-config", hardware, "--build-on", "remote"}
 	sub := ""
 	if resp.Server != "" && resp.ServerKey != "" && len(resp.ServerAddrs) > 0 {
-		if j.waitForServer(resp.Server, resp.Rev) {
+		trusted := resp.CacheNow
+		if trusted {
+			j.ui.drop("trust") // nothing to wait for
+		} else if trusted = j.waitForServer(resp.Server, resp.Rev); trusted {
 			j.ui.done("trust", resp.Server+" trusts it", "")
+		}
+		if trusted {
 			sub = fmt.Sprintf("ssh-ng://nix-ssh@%s?ssh-key=%s&base64-ssh-public-host-key=%s&trusted=true",
 				hostForURL(resp.ServerAddrs[0]), installKey, base64.StdEncoding.EncodeToString([]byte(resp.ServerKey)))
 		} else {

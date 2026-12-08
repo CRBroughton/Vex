@@ -255,8 +255,11 @@ in
           };
         };
 
-        # The store over SSH, for machines being installed (vex join).
-        nix.sshServe = lib.mkIf (cfg.cache.sshKeys != [ ]) {
+        # The store over SSH, for machines being installed (vex join). With
+        # the hub, sshd also asks `vex keys` for nix-ssh's keys: every
+        # hosts/*/host-key.pub in the hub's clone, so a new machine may fetch
+        # as soon as the hub commits it, before the server redeploys.
+        nix.sshServe = lib.mkIf (cfg.cache.sshKeys != [ ] || cfg.hub.enable) {
           enable = true;
           protocol = "ssh-ng";
           keys = cfg.cache.sshKeys;

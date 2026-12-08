@@ -28,6 +28,7 @@ type fakeJoin struct {
 	whoami      string
 	refuse      string // an error the server gives for machine new
 	cache       bool   // the server offers its store over SSH
+	cacheNow    bool   // ... trusting new host keys at once
 	installer   string // the script run on the installer, and its stdin
 	installerIn []byte
 }
@@ -56,6 +57,7 @@ func (f *fakeJoin) Run(stdin []byte, name string, args ...string) ([]byte, error
 			Tailscale: "a single-use key for " + f.asked.Name, Repo: "git@example.com:fleet.git"}
 		if f.cache {
 			r.Server, r.ServerKey, r.ServerAddrs = "vex-server", "ssh-ed25519 AAAASERVER", []string{"206.189.25.183"}
+			r.CacheNow = f.cacheNow
 		}
 		return json.Marshal(r)
 	case name == "ssh" && strings.HasSuffix(cmd, "vex@server machine hardware"):
@@ -219,5 +221,29 @@ func TestJoinInstallsFromTheCache(t *testing.T) {
 	}
 	if !strings.Contains(out, "vex-server trusts it") || !strings.Contains(out, "Installer booted") || !strings.Contains(out, "NixOS installed") {
 		t.Fatalf("output:\n%s", out)
+	}
+}
+
+func TestJoinCacheNowDoesNotWait(t *testing.T) {
+	f, id := newFakeJoin(t)
+	f.cache, f.cacheNow = true, true
+	out, err := joinWith(f, id, "laptop\ncraig\n\n\nlaptop\n", nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	statusBeforeInstall := 0
+	for _, r := range f.ran {
+		if strings.Contains(r, "nixos-anywhere") {
+			break
+		}
+		if strings.HasSuffix(r, "vex@server status") {
+			statusBeforeInstall++
+		}
+	}
+	if statusBeforeInstall != 0 || strings.Contains(out, "trusts it") || !strings.Contains(out, "Installer booted") {
+		t.Fatalf("waited for the server (%d status calls):\n%s", statusBeforeInstall, out)
+	}
+	if !strings.Contains(f.installer, "extra-substituters = ssh-ng://nix-ssh@206.189.25.183") {
+		t.Fatalf("installer script: %s", f.installer)
 	}
 }

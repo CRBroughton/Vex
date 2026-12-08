@@ -231,10 +231,12 @@ pkgs.testers.runNixOSTest {
     with subtest("a machine's host key fetches from the server's store over ssh (installs)"):
         # What vex join gives the installer: the store as nix-ssh, the
         # server's host key pinned, the machine's own host key to sign in.
+        # Trusted as soon as its host-key.pub is in the hub's clone, as
+        # machine new leaves it: sshd asks vex keys, no redeploy.
         server.succeed(
-            "rm -f /etc/ssh/authorized_keys.d/nix-ssh",
-            f"echo '{client_key}' > /etc/ssh/authorized_keys.d/nix-ssh",
-            "chmod 444 /etc/ssh/authorized_keys.d/nix-ssh",
+            "mkdir -p /var/lib/vex/repo/hosts/installing",
+            f"echo '{client_key}' > /var/lib/vex/repo/hosts/installing/host-key.pub",
+            "chown -R vex:vex /var/lib/vex/repo/hosts/installing",
         )
         path = server.succeed("echo only-on-the-server > /tmp/payload && nix-store --add /tmp/payload").strip()
         server_b64 = base64.b64encode(server_key.encode()).decode()

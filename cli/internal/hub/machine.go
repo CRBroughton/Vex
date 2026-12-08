@@ -57,8 +57,12 @@ type MachineResponse struct {
 	Server      string   `json:"server,omitempty"`
 	ServerKey   string   `json:"serverKey,omitempty"`
 	ServerAddrs []string `json:"serverAddrs,omitempty"`
-	Error       string   `json:"error,omitempty"`
-	UserError   bool     `json:"userError,omitempty"`
+	// CacheNow: the server trusts the new host key as soon as it is
+	// committed (vex keys nix-ssh), so the install need not wait for the
+	// server to redeploy.
+	CacheNow  bool   `json:"cacheNow,omitempty"`
+	Error     string `json:"error,omitempty"`
+	UserError bool   `json:"userError,omitempty"`
 }
 
 // HardwareRequest is a machine's hardware.nix, written by the install.
@@ -95,6 +99,7 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	}
 	resp.Rev = rev
 	resp.Server, resp.ServerKey, resp.ServerAddrs = h.self()
+	resp.CacheNow = resp.ServerKey != ""
 	name, _, _ := strings.Cut(req.Author, " <")
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info",
 		Text: fmt.Sprintf("%s: added machine %s (%.7s)", name, req.Name, rev)}})

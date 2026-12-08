@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -52,6 +53,9 @@ func (c serveConfig) view(p *access.Person, events int) *fleetview.View {
 // fleet.json, each forced to `vex serve --as <person>`.
 func runKeys(args []string, stdout, stderr io.Writer) int {
 	flags, rest := splitFlags(args)
+	if len(rest) == 1 && rest[0] == "nix-ssh" {
+		return nixSSHKeys(newServeConfig(flags).store.RepoDir(), stdout)
+	}
 	if len(rest) != 1 || rest[0] != flagOr(flags, "user", "vex") {
 		return 0 // sshd asks for every user; only vex logs in through fleet.json
 	}
@@ -72,6 +76,23 @@ func runKeys(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, line := range people.AuthorizedKeys(self) {
 		fmt.Fprintln(stdout, line)
+	}
+	return 0
+}
+
+// nixSSHKeys is nix-ssh's keys (the store over SSH, read-only): every
+// machine's host key in the hub's clone, so a machine vex join is
+// installing may fetch the fleet's builds as soon as the hub adds it.
+func nixSSHKeys(repo string, stdout io.Writer) int {
+	pubs, _ := filepath.Glob(filepath.Join(repo, "hosts", "*", "host-key.pub"))
+	for _, p := range pubs {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if key := strings.TrimSpace(string(data)); strings.HasPrefix(key, "ssh-") && !strings.ContainsAny(key, "\n\r") {
+			fmt.Fprintln(stdout, "restrict "+key)
+		}
 	}
 	return 0
 }
