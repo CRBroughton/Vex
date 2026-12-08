@@ -48,6 +48,9 @@ func (d Disk) Size() string {
 	if gb >= 1000 {
 		return fmt.Sprintf("%.1f TB", gb/1000)
 	}
+	if gb < 1 {
+		return fmt.Sprintf("%.0f MB", gb*1000)
+	}
 	return fmt.Sprintf("%.0f GB", gb)
 }
 

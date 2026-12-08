@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // option is one answer to a choice, with a word on what it means.
@@ -23,17 +24,17 @@ func values(opts []option) []string {
 }
 
 // pick is an arrow-key list: ↑/↓ (or k/j) to move, enter to choose,
-// esc or ctrl+c to stop.
+// esc or ctrl+c to stop. Once chosen it collapses to one answer line.
 type pick struct {
-	question string
-	opts     []option
-	cursor   int
-	chosen   bool
-	stopped  bool
+	label, question string
+	opts            []option
+	cursor          int
+	chosen          bool
+	stopped         bool
 }
 
-func newPick(question string, opts []option, def string) pick {
-	p := pick{question: question, opts: opts}
+func newPick(label, question string, opts []option, def string) pick {
+	p := pick{label: label, question: question, opts: opts}
 	for i, o := range opts {
 		if o.value == def {
 			p.cursor = i
@@ -64,40 +65,48 @@ func (p pick) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
-const (
-	bold  = "\x1b[1m"
-	dim   = "\x1b[2m"
-	cyan  = "\x1b[36m"
-	reset = "\x1b[0m"
-)
+var sRow = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Background(lipgloss.Color("#005f87")).Bold(true)
 
 func (p pick) View() string {
-	if p.chosen || p.stopped {
-		answer := p.opts[p.cursor].value
-		if p.stopped {
-			answer = dim + "stopped" + reset
-		}
-		return fmt.Sprintf("? %s %s%s%s\n", p.question, cyan, answer, reset)
+	if p.stopped {
+		return answer(p.label, "stopped", "") + "\n"
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "? %s %s(↑/↓, enter)%s\n", p.question, dim, reset)
+	if p.chosen {
+		o := p.opts[p.cursor]
+		return "  " + sDim.Render(fmt.Sprintf("%-6s", p.label)) + " " +
+			lipgloss.NewStyle().Foreground(cCyan).Render("●") + " " + sAnswer.Render(o.value) + "  " + sDim.Render(o.desc) + "\n"
+	}
 	width := 0
 	for _, o := range p.opts {
 		width = max(width, len(o.value))
 	}
+	rowWidth := 0
+	rows := make([]string, len(p.opts))
 	for i, o := range p.opts {
+		rows[i] = fmt.Sprintf("%-*s  %s", width, o.value, o.desc)
+		rowWidth = max(rowWidth, lipgloss.Width(rows[i]))
+	}
+	bs := lipgloss.NewStyle().Foreground(cDim)
+	var b strings.Builder
+	fmt.Fprintf(&b, "  %s\n", sBold.Render(p.question+"?"))
+	b.WriteString("  " + bs.Render("╭"+strings.Repeat("─", rowWidth+4)+"╮") + "\n")
+	for i, r := range rows {
+		pad := strings.Repeat(" ", rowWidth-lipgloss.Width(r))
 		if i == p.cursor {
-			fmt.Fprintf(&b, "  %s%s❯ %-*s%s  %s\n", cyan, bold, width, o.value, reset, o.desc)
+			b.WriteString("  " + bs.Render("│") + sRow.Render(" ▸ "+r+pad+" ") + bs.Render("│") + "\n")
 		} else {
-			fmt.Fprintf(&b, "    %-*s  %s%s%s\n", width, o.value, dim, o.desc, reset)
+			o := p.opts[i]
+			b.WriteString("  " + bs.Render("│") + "   " + fmt.Sprintf("%-*s", width, o.value) + "  " + sDim.Render(o.desc) + pad + " " + bs.Render("│") + "\n")
 		}
 	}
+	b.WriteString("  " + bs.Render("╰"+strings.Repeat("─", rowWidth+4)+"╯") + "\n")
+	b.WriteString("    " + sDim.Render("↑↓ move · enter choose · esc stop") + "\n")
 	return b.String()
 }
 
 // runPick shows the list on a terminal.
-func runPick(in io.Reader, out io.Writer, question string, opts []option, def string) (string, error) {
-	m, err := tea.NewProgram(newPick(question, opts, def), tea.WithInput(in), tea.WithOutput(out)).Run()
+func runPick(in io.Reader, out io.Writer, label, question string, opts []option, def string) (string, error) {
+	m, err := tea.NewProgram(newPick(label, question, opts, def), tea.WithInput(in), tea.WithOutput(out)).Run()
 	if err != nil {
 		return "", err
 	}

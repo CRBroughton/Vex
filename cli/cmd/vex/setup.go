@@ -56,9 +56,11 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if !strings.Contains(target, "@") {
 		target = "root@" + target
 	}
+	u := newUI(stdout)
 	s := setuper{
 		joiner: joiner{
-			run:      execRunner{out: stdout},
+			ui:       u,
+			run:      execRunner{out: u.stream()},
 			ask:      newAsker(stdin, stdout, flags),
 			out:      stdout,
 			target:   target,
@@ -71,8 +73,10 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		vexFlake: flagOr(flags, "vex", "github:CRBroughton/vex"),
 		address:  rest[0][strings.Index(rest[0], "@")+1:],
 	}
-	if err := s.setup(); err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+	err := s.setup()
+	u.finish(err)
+	if err != nil {
+		fail(stderr, "vex setup stopped", err)
 		return 1
 	}
 	return 0
@@ -86,6 +90,9 @@ type tailscale struct {
 }
 
 func (s *setuper) setup() error {
+	if s.ui == nil {
+		s.ui = newUI(s.out)
+	}
 	abs, err := filepath.Abs(s.dir)
 	if err != nil {
 		return err
@@ -104,7 +111,6 @@ func (s *setuper) setup() error {
 	}
 
 	// The machine.
-	fmt.Fprintf(s.out, "\n  Connecting to %s…\n", s.target)
 	out, err := s.ssh([]byte(onboard.ProbeScript), s.target, "bash", "-s")
 	if err != nil {
 		return fmt.Errorf("cannot look at %s (root SSH by key is needed): %v", s.target, err)
@@ -170,7 +176,15 @@ func (s *setuper) setup() error {
 	}
 
 	// From here on, things change: say what, as it happens.
-	fmt.Fprintln(s.out)
+	steps := [][2]string{{"fleet", "Create fleet repo"}, {"keys", "Make keys and secrets"},
+		{"github", "Create github.com/" + s.slug}, {"deploykey", "Let the builder push to it"}, {"push", "Push fleet"}}
+	if keep {
+		steps = append(steps, [2]string{"key", "Put its host key in place"}, [2]string{"switch", "Switch to its fleet config"})
+	} else {
+		steps = append(steps, [2]string{"install", "Install NixOS"})
+	}
+	steps = append(steps, [2]string{"hardware", "Push hardware config"}, [2]string{"up", "Wait for vex@" + name + " on the tailnet"})
+	s.ui.plan(steps...)
 	hostKey, err := s.writeFleet(name, user, admin, disk, p, ts)
 	if err != nil {
 		return fmt.Errorf("%v (the fleet so far is in %s)", err, s.dir)
@@ -184,19 +198,28 @@ func (s *setuper) setup() error {
 	if err := saveUserConfig(userConfig{Server: "vex@" + name}); err != nil {
 		return err
 	}
-	s.step("vex join and the dashboard will use vex@" + name + " (" + userConfigPath() + ")")
-
-	fmt.Fprintf(s.out, "  ⣾ waiting for %s to join the tailnet and answer ssh vex@%s\n", name, name)
 	deadline := time.Now().Add(s.wait)
 	for time.Now().Before(deadline) {
 		if out, err := s.ssh(nil, "vex@"+name, "whoami"); err == nil && strings.Contains(string(out), "admin") {
-			s.step("the fleet server is up")
-			fmt.Fprintf(s.out, "\n  Done. Your fleet is %s (%s).\n    dashboard:     ssh -t vex@%s\n    add a machine: vex join <address>\n", s.dir, "github.com/"+s.slug, name)
+			s.ui.done("up", "vex@"+name+" answers", "")
+			s.ui.finish(nil)
+			fmt.Fprint(s.out, "\n"+box("✔ the fleet server is up", []string{"",
+				s.ui.elapsed() + " total",
+				"",
+				sDim.Render("fleet         ") + s.dir + sDim.Render("  github.com/"+s.slug),
+				sDim.Render("dashboard     ") + "ssh -t vex@" + name,
+				sDim.Render("add machine   ") + "vex join <address>",
+				"", sDim.Render("vex join uses vex@" + name + " (saved in " + userConfigPath() + ")"),
+				""}, cGreen))
 			return nil
 		}
 		time.Sleep(15 * time.Second)
 	}
-	fmt.Fprintf(s.out, "\n  %s is installed but vex@%s does not answer yet. Is this computer on the tailnet? (tailscale status)\n", name, name)
+	s.ui.skip("up", "vex@"+name+" does not answer yet")
+	s.ui.finish(nil)
+	fmt.Fprint(s.out, "\n"+box("! "+name+" is installed, not answering yet", []string{"",
+		"Is this computer on the tailnet? (tailscale status)",
+		"Then: ssh -t vex@" + name, ""}, cAmber))
 	return nil
 }
 
@@ -213,25 +236,11 @@ func personName(s string) bool {
 }
 
 func (s *setuper) showProbe(p onboard.Probe) []string {
-	what := p.OS
-	if p.NixOS {
-		what = "NixOS"
-	}
-	boot := "BIOS"
-	if p.UEFI {
-		boot = "UEFI"
-	}
-	fmt.Fprintf(s.out, "    %s · %s · %s · %d CPUs · %d GB RAM\n", what, p.System(), boot, p.CPUs, p.Memory)
+	s.ui.header("vex setup "+s.address, [][2]string{{"Machine", machineFact(p)}}, p)
 	var devs []string
 	for _, d := range p.Disks {
-		parts := "empty"
-		if d.Partitions > 0 {
-			parts = fmt.Sprintf("%d partitions", d.Partitions)
-		}
-		fmt.Fprintf(s.out, "    disk %s  %s  (%s)\n", d.Device, d.Size(), parts)
 		devs = append(devs, d.Device)
 	}
-	fmt.Fprintln(s.out)
 	return devs
 }
 
@@ -355,7 +364,7 @@ func (s *setuper) writeFleet(name, user, admin, disk string, p onboard.Probe, ts
 	if err := write("fleet.json", []byte(fleetJSON), 0o644); err != nil {
 		return none, err
 	}
-	s.step("fleet repo from the template, for " + user)
+	s.ui.done("fleet", "Fleet repo created", "")
 
 	// Keys.
 	hostKey, err := onboard.NewSSHKey("root@" + name)
@@ -436,8 +445,7 @@ func (s *setuper) writeFleet(name, user, admin, disk string, p onboard.Probe, ts
 		}
 	}
 	s.builder = builderKey.Public + " vex-builder"
-	s.step(fmt.Sprintf("%s's files; host, cache and builder keys; secrets (Tailscale: %s)", name,
-		map[bool]string{true: "its own single-use key", false: "the shared key"}[ts.oauth != nil]))
+	s.ui.done("keys", "Keys and secrets made", "")
 	return hostKey, nil
 }
 
@@ -479,18 +487,18 @@ func (s *setuper) publish() error {
 	if _, err := s.run.Run(nil, "gh", "repo", "create", s.slug, visibility, "--description", "My Vex fleet"); err != nil {
 		return fmt.Errorf("creating github.com/%s: %v", s.slug, err)
 	}
-	s.step("github.com/" + s.slug + " created")
+	s.ui.done("github", "github.com/"+s.slug+" created", "")
 	if _, err := s.run.Run(nil, "gh", "repo", "deploy-key", "add", builderPub, "--repo", s.slug, "--allow-write", "--title", "vex-builder"); err != nil {
 		return fmt.Errorf("adding the builder's deploy key: %v", err)
 	}
-	s.step("the server's builder may push built/<host> branches (deploy key vex-builder)")
+	s.ui.done("deploykey", "Builder may push built/<host>", "")
 	if err := git("remote", "add", "origin", "git@github.com:"+s.slug+".git"); err != nil {
 		return err
 	}
 	if err := git("push", "-q", "-u", "origin", "main"); err != nil {
 		return fmt.Errorf("pushing the fleet: %v", err)
 	}
-	s.step("fleet pushed")
+	s.ui.done("push", "Fleet pushed", "")
 	return nil
 }
 
@@ -518,14 +526,13 @@ func (s *setuper) install(name string, hostKey onboard.SSHKey, keep bool) error 
 			return err
 		}
 	} else {
-		fmt.Fprintln(s.out, "  ⣾ installing NixOS (nixos-anywhere): this takes a while")
 		if err := s.run.Stream("nix", "run", "github:nix-community/nixos-anywhere", "--",
 			"--flake", flake, "--extra-files", tmp,
 			"--generate-hardware-config", "nixos-generate-config", hardware,
 			"--build-on", "remote", s.target); err != nil {
 			return fmt.Errorf("install failed: %v (the fleet is pushed; fix and run nixos-anywhere again, see the fleet README)", err)
 		}
-		s.step("NixOS installed")
+		s.ui.done("install", "NixOS installed", "")
 	}
 	trustHostKey(s.target, hostKey.Public)
 	trustHostKey(name, hostKey.Public)
@@ -538,6 +545,6 @@ func (s *setuper) install(name string, hostKey onboard.SSHKey, keep bool) error 
 	if _, err := s.run.Run(nil, "git", "-C", s.dir, "push", "-q"); err != nil {
 		return fmt.Errorf("pushing hardware.nix: %v", err)
 	}
-	s.step("hardware config pushed")
+	s.ui.done("hardware", "Hardware config pushed", "")
 	return nil
 }

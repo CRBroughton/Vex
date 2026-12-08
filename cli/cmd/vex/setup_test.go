@@ -160,7 +160,7 @@ func TestSetup(t *testing.T) {
 	if err := s.setup(); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"tag:fleet", "erases everything on /dev/vda (86 GB) on 203.0.113.7", "github.com/ada/fleet created", "the fleet server is up"} {
+	for _, want := range []string{"tag:fleet", "This erases /dev/vda", "86 GB on 203.0.113.7", "github.com/ada/fleet created", "the fleet server is up"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}

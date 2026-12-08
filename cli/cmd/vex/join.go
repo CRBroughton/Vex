@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/CRBroughton/vex/cli/internal/hub"
 	"github.com/CRBroughton/vex/cli/internal/onboard"
 )
@@ -96,10 +98,24 @@ func (a asker) ask(flag, question, def string) (string, error) {
 		}
 		return "", fmt.Errorf("--%s is needed (no terminal to ask on)", flag)
 	}
-	if def != "" {
+	label, hint := promptFor(flag, question)
+	switch {
+	case a.term == nil && def != "":
 		fmt.Fprintf(a.out, "? %s [%s] ", question, def)
-	} else {
+	case a.term == nil:
 		fmt.Fprintf(a.out, "? %s ", question)
+	default:
+		p := "  " + sDim.Render(fmt.Sprintf("%-6s", label)) + " "
+		if label != "" && len(label) > 6 {
+			p = "  " + sBold.Render(label) + " "
+		}
+		if hint != "" {
+			p += sDim.Render(hint) + " "
+		}
+		if def != "" {
+			p += sDim.Render("["+def+"]") + " "
+		}
+		fmt.Fprint(a.out, p+lipgloss.NewStyle().Foreground(cCyan).Render("›")+" ")
 	}
 	line, err := a.in.ReadString('\n')
 	if err != nil && line == "" {
@@ -107,9 +123,27 @@ func (a asker) ask(flag, question, def string) (string, error) {
 	}
 	line = strings.TrimSpace(line)
 	if line == "" {
-		return def, nil
+		line = def
+	}
+	if a.term != nil && len(label) <= 6 {
+		// Replace the prompt with the answer, as the lists do.
+		fmt.Fprint(a.out, "\x1b[1A\r\x1b[2K"+answer(label, line, "")+"\n")
 	}
 	return line, nil
+}
+
+// promptFor is how a question shows on a terminal: a short label, and
+// the question's (parenthesised) hint. Questions without a label show whole.
+func promptFor(flag, question string) (label, hint string) {
+	labels := map[string]string{"name": "Name", "user": "User", "kind": "Kind", "disk": "Disk", "repo": "Repo", "tailscale-oauth": "Tailscale"}
+	label, ok := labels[flag]
+	if !ok {
+		return question, ""
+	}
+	if i := strings.Index(question, "("); i >= 0 {
+		hint = strings.TrimSuffix(question[i+1:], ")")
+	}
+	return label, hint
 }
 
 func (a asker) choose(flag, question string, opts []option, def string) (string, error) {
@@ -129,7 +163,8 @@ func (a asker) choose(flag, question string, opts []option, def string) (string,
 		return v, nil
 	}
 	if a.term != nil {
-		return runPick(a.term, a.out, question, opts, def)
+		label, _ := promptFor(flag, question)
+		return runPick(a.term, a.out, label, question, opts, def)
 	}
 	for {
 		v, err := a.ask(flag, question, def)
@@ -154,6 +189,7 @@ type joiner struct {
 	target     string // root@address
 	identity   string
 	flags      map[string]string
+	ui         *ui
 	wait       time.Duration // for the first report
 	serverWait time.Duration // for the server to deploy a new machine's key
 }
@@ -165,8 +201,10 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg := loadUserConfig()
+	u := newUI(stdout)
 	j := joiner{
-		run:        execRunner{out: stdout},
+		ui:         u,
+		run:        execRunner{out: u.stream()},
 		ask:        newAsker(stdin, stdout, flags),
 		out:        stdout,
 		server:     flagOr(flags, "server", cfg.Server),
@@ -179,20 +217,26 @@ func runJoin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if !strings.Contains(j.target, "@") {
 		j.target = "root@" + j.target
 	}
-	if err := j.join(); err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+	err := j.join()
+	u.finish(err)
+	if err != nil {
+		fail(stderr, "vex join stopped", err)
 		return 1
 	}
 	return 0
 }
 
-func (j joiner) step(done string) { fmt.Fprintf(j.out, "  ✓ %s\n", done) }
+// serverName is the fleet server's host: vex@vex-server → vex-server.
+func (j joiner) serverName() string { return j.server[strings.Index(j.server, "@")+1:] }
 
 func (j joiner) ssh(stdin []byte, target string, args ...string) ([]byte, error) {
 	return j.run.Run(stdin, "ssh", append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", target}, args...)...)
 }
 
 func (j joiner) join() error {
+	if j.ui == nil {
+		j.ui = newUI(j.out)
+	}
 	if j.server == "" {
 		return errors.New("which fleet? give --server=vex@<server> (vex setup remembers it)")
 	}
@@ -203,9 +247,6 @@ func (j joiner) join() error {
 	if !strings.Contains(string(who), "admin") {
 		return fmt.Errorf("adding machines needs an admin; %s says: %s", j.server, strings.TrimSpace(string(who)))
 	}
-	fmt.Fprintf(j.out, "\n  Fleet server %s ✓ (%s)\n\n", j.server, strings.TrimSpace(string(who)))
-
-	fmt.Fprintf(j.out, "  Connecting to %s…\n", j.target)
 	out, err := j.ssh([]byte(onboard.ProbeScript), j.target, "bash", "-s")
 	if err != nil {
 		return fmt.Errorf("cannot look at %s (root SSH by key is needed): %v", j.target, err)
@@ -214,29 +255,18 @@ func (j joiner) join() error {
 	if err != nil {
 		return err
 	}
-	what := p.OS
-	if p.NixOS {
-		what = "NixOS"
-	}
-	boot := "BIOS"
-	if p.UEFI {
-		boot = "UEFI"
-	}
-	fmt.Fprintf(j.out, "    %s · %s · %s · %d CPUs · %d GB RAM", what, p.System(), boot, p.CPUs, p.Memory)
-	if p.Battery {
-		fmt.Fprint(j.out, " · battery")
-	}
-	fmt.Fprintln(j.out)
 	var devs []string
 	for _, d := range p.Disks {
-		parts := "empty"
-		if d.Partitions > 0 {
-			parts = fmt.Sprintf("%d partitions", d.Partitions)
-		}
-		fmt.Fprintf(j.out, "    disk %s  %s  (%s)\n", d.Device, d.Size(), parts)
 		devs = append(devs, d.Device)
 	}
-	fmt.Fprintln(j.out)
+	whoName := strings.TrimSpace(string(who))
+	if i := strings.IndexAny(whoName, ";( "); i > 0 {
+		whoName = whoName[:i]
+	}
+	j.ui.header("vex join "+j.target[strings.Index(j.target, "@")+1:], [][2]string{
+		{"Fleet", sBold.Render(j.serverName()) + sDim.Render(" · ") + whoName + "  " + sPill.Render(" admin ")},
+		{"Machine", machineFact(p)},
+	}, p)
 
 	name, err := j.ask.ask("name", "Name it", j.flags["name"])
 	if err != nil {
@@ -246,6 +276,7 @@ func (j joiner) join() error {
 		return err
 	}
 	req := hub.MachineRequest{Name: name, Probe: p}
+	srv := j.serverName()
 	switch {
 	case j.flags["new-user"] != "":
 		keyFile := j.flags["new-user-key"]
@@ -293,6 +324,15 @@ func (j joiner) join() error {
 		}
 	}
 
+	if keep {
+		j.ui.plan([2]string{"add", "Add to fleet"}, [2]string{"key", "Put its host key in place"},
+			[2]string{"switch", "Switch to its fleet config"}, [2]string{"hardware", "Commit hardware config"},
+			[2]string{"report", "Wait for its first report"})
+	} else {
+		j.ui.plan([2]string{"add", "Add to fleet"}, [2]string{"trust", "Wait for " + srv + " to trust it"},
+			[2]string{"boot", "Boot installer"}, [2]string{"install", "Install NixOS from " + srv + "'s cache"},
+			[2]string{"hardware", "Commit hardware config"}, [2]string{"report", "Wait for its first report"})
+	}
 	body, _ := json.Marshal(req)
 	out, err = j.ssh(body, j.server, "machine", "new")
 	var resp hub.MachineResponse
@@ -305,7 +345,7 @@ func (j joiner) join() error {
 	if resp.Error != "" {
 		return errors.New(resp.Error)
 	}
-	j.step(fmt.Sprintf("%s's files, host key and secrets: committed by the server (%.7s); Tailscale: %s", name, resp.Rev, resp.Tailscale))
+	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
 
 	identity, err := os.ReadFile(j.identity)
 	if err != nil {
@@ -349,7 +389,7 @@ func (j joiner) join() error {
 		if err := j.install(name, flake, files, hardware, hostKey, resp); err != nil {
 			return fmt.Errorf("install failed: %v (the machine is in the fleet repo; run vex join again with --keep once it runs NixOS, or fix and retry)", err)
 		}
-		j.step("NixOS installed")
+		j.ui.done("install", "NixOS installed", "")
 	}
 
 	hw, err := os.ReadFile(hardware)
@@ -365,24 +405,33 @@ func (j joiner) join() error {
 		}
 		return fmt.Errorf("uploading hardware.nix: %v %s", err, strings.TrimSpace(string(out)))
 	}
-	j.step(fmt.Sprintf("hardware config committed (%.7s)", hr.Rev))
+	j.ui.done("hardware", "Hardware config committed", fmt.Sprintf("%.7s", hr.Rev))
 	trustHostKey(j.target, resp.HostKeyPub)
 
-	fmt.Fprintf(j.out, "  ⣾ waiting for %s's first report (the server builds it, then it deploys)\n", name)
 	deadline := time.Now().Add(j.wait)
 	for time.Now().Before(deadline) {
 		out, _ := j.ssh(nil, j.server, "status")
 		for _, line := range strings.Split(string(out), "\n") {
 			f := strings.Fields(line)
 			if len(f) >= 2 && f[1] == name && f[0] == "●" {
-				j.step(fmt.Sprintf("%s is up to date and reporting", name))
-				fmt.Fprintf(j.out, "\n  Done. It's in the dashboard: ssh -t %s\n", j.server)
+				j.ui.done("report", "Reporting, up to date", "")
+				j.ui.finish(nil)
+				fmt.Fprint(j.out, "\n"+box("✔ "+name+" joined", []string{"",
+					j.ui.elapsed() + " total " + sDim.Render("·") + " up to date at " + fmt.Sprintf("%.7s", hr.Rev),
+					"",
+					sDim.Render("dashboard   ") + "ssh -t " + j.server,
+					sDim.Render("shell       ") + "ssh " + rootAt(j.target),
+					""}, cGreen))
 				return nil
 			}
 		}
 		time.Sleep(15 * time.Second)
 	}
-	fmt.Fprintf(j.out, "\n  %s is installed but has not reported yet; watch it with ssh -t %s\n", name, j.server)
+	j.ui.skip("report", "No report yet")
+	j.ui.finish(nil)
+	fmt.Fprint(j.out, "\n"+box("! "+name+" is installed, not reporting yet", []string{"",
+		"The server may still be building it. Watch it with",
+		"ssh -t " + j.server, ""}, cAmber))
 	return nil
 }
 
@@ -403,14 +452,13 @@ func (j joiner) takeOver(name, files, hardware, flake string) error {
 	if _, err := j.ssh(key, j.target, install); err != nil {
 		return fmt.Errorf("putting the host key in place: %v", err)
 	}
-	j.step("host key in place")
+	j.ui.done("key", "Host key in place", "")
 	trustHostKey(j.target, strings.TrimSpace(string(pub)))
-	fmt.Fprintln(j.out, "  ⣾ switching it to its fleet configuration")
 	if err := j.run.Stream("nix", "run", "nixpkgs#nixos-rebuild", "--", "switch",
 		"--flake", flake, "--target-host", j.target, "--build-host", j.target); err != nil {
 		return fmt.Errorf("switch failed: %v", err)
 	}
-	j.step("switched")
+	j.ui.done("switch", "Switched to its fleet config", "")
 	return nil
 }
 
@@ -482,17 +530,19 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 	sub := ""
 	if resp.Server != "" && resp.ServerKey != "" && len(resp.ServerAddrs) > 0 {
 		if j.waitForServer(resp.Server, resp.Rev) {
+			j.ui.done("trust", resp.Server+" trusts it", "")
 			sub = fmt.Sprintf("ssh-ng://nix-ssh@%s?ssh-key=%s&base64-ssh-public-host-key=%s&trusted=true",
 				hostForURL(resp.ServerAddrs[0]), installKey, base64.StdEncoding.EncodeToString([]byte(resp.ServerKey)))
 		} else {
-			fmt.Fprintf(j.out, "  ! %s has not deployed %s yet; installing without the fleet cache\n", resp.Server, name)
+			j.ui.skip("trust", resp.Server+" not ready; building on the machine")
 		}
 	}
 	if sub == "" {
-		fmt.Fprintln(j.out, "  ⣾ installing NixOS (nixos-anywhere): this takes a while")
+		j.ui.drop("trust")
+		j.ui.drop("boot")
+		j.ui.retitle("install", "Install NixOS, building on the machine")
 		return anywhere(rest...)
 	}
-	fmt.Fprintln(j.out, "  ⣾ booting the installer (nixos-anywhere kexec)")
 	if err := anywhere("--phases", "kexec"); err != nil {
 		return err
 	}
@@ -505,7 +555,7 @@ func (j joiner) install(name, flake, files, hardware string, hostKey []byte, res
 	if _, err := j.run.Run(hostKey, "ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30", rootAt(j.target), script); err != nil {
 		return fmt.Errorf("setting up the installer: %v", err)
 	}
-	fmt.Fprintf(j.out, "  ⣾ installing NixOS, fetching the fleet's builds from %s\n", resp.Server)
+	j.ui.done("boot", "Installer booted", "")
 	return anywhere(append([]string{"--phases", "disko,install,reboot"}, rest...)...)
 }
 
@@ -515,7 +565,6 @@ func (j joiner) waitForServer(server, rev string) bool {
 	if len(rev) < 7 {
 		return false
 	}
-	fmt.Fprintf(j.out, "  ⣾ waiting for %s to deploy the new machine's key (to install from its cache)\n", server)
 	deadline := time.Now().Add(j.serverWait)
 	for {
 		out, _ := j.ssh(nil, j.server, "status")
@@ -577,15 +626,15 @@ func confirmWipe(a asker, out io.Writer, flags map[string]string, name, disk, ta
 	size := ""
 	for _, d := range p.Disks {
 		if d.Device == disk {
-			size = " (" + d.Size() + ")"
+			size = d.Size() + " on "
 		}
 	}
 	host := target[strings.Index(target, "@")+1:]
-	fmt.Fprintf(out, "\n  \u26a0 This erases everything on %s%s on %s\n    and installs NixOS on it as %s.\n", disk, size, host, name)
+	fmt.Fprint(out, "\n"+box("⚠  This erases "+disk, []string{size + host + ", replaced with NixOS as " + sBold.Render(name) + "."}, cAmber))
 	confirm := flags["wipe"]
 	if confirm == "" {
 		var err error
-		if confirm, err = a.ask("wipe", "Type "+name+" to go ahead (anything else stops):", ""); err != nil {
+		if confirm, err = a.ask("wipe", "Type "+name+" to continue", ""); err != nil {
 			return err
 		}
 	}

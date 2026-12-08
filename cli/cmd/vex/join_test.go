@@ -129,7 +129,7 @@ func TestJoinAsks(t *testing.T) {
 	if f.hardware != "{ hardware }" {
 		t.Fatalf("hardware.nix sent: %q", f.hardware)
 	}
-	for _, want := range []string{"Ubuntu 24.04", "512 GB", "erases everything on /dev/nvme0n1 (512 GB) on 10.0.0.9", "Type laptop to go ahead", "single-use key for laptop", "is up to date and reporting"} {
+	for _, want := range []string{"Ubuntu 24.04", "512 GB", "This erases /dev/nvme0n1", "512 GB on 10.0.0.9, replaced with NixOS as laptop", "Type laptop to continue", "Added to fleet  abc1234", "Reporting, up to date", "laptop joined"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -217,7 +217,7 @@ func TestJoinInstallsFromTheCache(t *testing.T) {
 	if !strings.Contains(f.installer, want) {
 		t.Fatalf("installer script:\n%s\nwant %s", f.installer, want)
 	}
-	if !strings.Contains(out, "fetching the fleet's builds from vex-server") {
+	if !strings.Contains(out, "vex-server trusts it") || !strings.Contains(out, "Installer booted") || !strings.Contains(out, "NixOS installed") {
 		t.Fatalf("output:\n%s", out)
 	}
 }

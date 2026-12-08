@@ -24,8 +24,8 @@ func key(s string) tea.KeyMsg {
 }
 
 func TestPick(t *testing.T) {
-	p := newPick("What is it", kindOptions, "server")
-	if v := p.View(); !strings.Contains(v, "❯ server") || !strings.Contains(v, "no desktop") || !strings.Contains(v, "a desktop to work on") {
+	p := newPick("Kind", "What is it", kindOptions, "server")
+	if v := p.View(); !strings.Contains(v, "▸ server") || !strings.Contains(v, "no desktop") || !strings.Contains(v, "a desktop to work on") {
 		t.Fatalf("starts on the default, with descriptions:\n%s", v)
 	}
 	var m tea.Model = p
@@ -37,10 +37,10 @@ func TestPick(t *testing.T) {
 	if !p.chosen || p.opts[p.cursor].value != "desktop" || cmd == nil {
 		t.Fatalf("chose %q (chosen %v)", p.opts[p.cursor].value, p.chosen)
 	}
-	if v := p.View(); !strings.Contains(v, "What is it") || !strings.Contains(v, "desktop") || strings.Contains(v, "❯") {
+	if v := p.View(); !strings.Contains(v, "Kind") || !strings.Contains(v, "● desktop") || strings.Contains(v, "▸") || strings.Count(v, "\n") != 1 {
 		t.Fatalf("after choosing, one line with the answer:\n%s", v)
 	}
-	m, _ = newPick("Install to", []option{{"/dev/vda", "86 GB"}}, "").Update(key("esc"))
+	m, _ = newPick("Disk", "Install to", []option{{"/dev/vda", "86 GB"}}, "").Update(key("esc"))
 	if p := m.(pick); !p.stopped || p.chosen {
 		t.Fatal("esc did not stop")
 	}
