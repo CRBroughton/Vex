@@ -120,8 +120,12 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	resp.Server, resp.ServerKey, resp.ServerAddrs = h.self()
 	resp.CacheNow = resp.ServerKey != ""
 	name, _, _ := strings.Cut(req.Author, " <")
+	verb := "added"
+	if removed != nil {
+		verb = "replaced"
+	}
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info",
-		Text: fmt.Sprintf("%s: added machine %s (%.7s)", name, req.Name, rev)}})
+		Text: fmt.Sprintf("%s: %s machine %s (%.7s)", name, verb, req.Name, rev)}})
 	return resp, nil
 }
 

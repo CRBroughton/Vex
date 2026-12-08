@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,10 @@ func TestReplaceMachine(t *testing.T) {
 	git(t, ".", "clone", "-q", mf.origin, clone)
 	if msg := git(t, clone, "log", "-1", "--format=%s"); msg != "✨ feat: replace machine laptop" {
 		t.Fatalf("commit: %q", msg)
+	}
+	ev := mf.h.Store.Events(5)
+	if last := ev[len(ev)-1]; last.Text != fmt.Sprintf("craig: replaced machine laptop (%.7s)", git(t, clone, "rev-parse", "HEAD")) {
+		t.Fatalf("feed: %q", last.Text)
 	}
 	pub, _ := os.ReadFile(filepath.Join(clone, "hosts/laptop/host-key.pub"))
 	if strings.TrimSpace(string(pub)) != second.HostKeyPub {
