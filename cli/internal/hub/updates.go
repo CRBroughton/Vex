@@ -428,7 +428,10 @@ func (h *Hub) checkUpdates(by string) (msg string, apply bool, err error) {
 	if _, err := g.Git("add", "flake.nix", "flake.lock"); err != nil {
 		return "", false, err
 	}
-	args := append([]string{"--extra-experimental-features", "nix-command flakes", "flake", "update", "--flake", work}, settings.Inputs...)
+	// tarball-ttl 0: ask where each input lives now, not what nix fetched
+	// in the last hour.
+	args := append([]string{"--extra-experimental-features", "nix-command flakes", "--option", "tarball-ttl", "0",
+		"flake", "update", "--flake", work}, settings.Inputs...)
 	cmd := h.command("nix", args...)
 	cmd.Dir = work
 	var out bytes.Buffer
