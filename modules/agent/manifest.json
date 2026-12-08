@@ -97,6 +97,26 @@
         "description": "Whether to enable the Vex fleet agent (pull-based deploys from the fleet repo, via comin).",
         "type": "boolean"
       },
+      "hubKeys": {
+        "default": [],
+        "description": "Public keys of the fleet hub (its SSH host key). Actions the hub\nsigns with one (reboot, restart a service, clean up the Nix store,\ndeploy now) are run on this machine. Empty: none are. A fleet\n(`mkFleet`) sets it from the hub server's `hosts/<name>/host-key.pub`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "hubKeysFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A file of the hub's public keys, one per line, read when the agent starts: instead of `hubKeys`."
+      },
       "hubUrl": {
         "anyOf": [
           {

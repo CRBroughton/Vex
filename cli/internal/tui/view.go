@@ -207,6 +207,12 @@ func (m Model) mainBox(w, h int) string {
 		return box(" "+bold.Render("Errors: "+m.selected().Name)+" ", tail(m.errorLines(m.selected()), rows, 0), w, h, true)
 	case m.pick != nil:
 		return box(" "+bold.Render("Machines")+" ", m.pickLines(inner), w, h, true)
+	case m.actions != nil && m.actions.units != nil:
+		return box(" "+bold.Render("Restart a service on "+m.actions.host)+" ", m.actionLines(inner, rows), w, h, true)
+	case m.actions != nil:
+		return box(" "+bold.Render("Actions: "+m.actions.host)+" ", m.actionLines(inner, rows), w, h, true)
+	case m.healthSet != nil:
+		return box(" "+bold.Render("Warnings")+" ", m.healthSetLines(inner), w, h, true)
 	case m.updates != nil && m.updates.diff != "":
 		return box(" "+bold.Render("Update: "+m.updates.diff)+" ", m.diffPage(rows), w, h, true)
 	case m.updates != nil:
@@ -296,14 +302,12 @@ func (m Model) statusLines(h *fleetview.Host, w int) []string {
 		seen = v.Ago(h.Report.ReceivedAt)
 	}
 	row("Reported", seen+dim.Render(fmt.Sprintf(" · up %s", uptime(r.Uptime))))
-	if r.NeedsReboot {
-		row("Reboot", magenta.Render("needed for the new kernel or boot settings"))
-	}
 	if len(r.FailedUnits) > 0 {
 		row("Failed", red.Render(strings.Join(r.FailedUnits, ", ")))
 	} else {
 		row("Failed", dim.Render("no units"))
 	}
+	lines = append(lines, m.healthLines(h, w)...)
 
 	// What went wrong, in full.
 	var detail []string
@@ -600,6 +604,12 @@ func (m Model) footer() string {
 		return yellow.Render(bold.Render(m.choose.question)) + "  [t] this machine only   [a] all of " + m.choose.all.Name + "'s machines   " + dim.Render("[esc] cancel")
 	case m.updates != nil && m.flash == "":
 		return dim.Render(fit(m.updatesKeysHelp(), m.w))
+	case m.actions != nil && m.actions.units != nil && m.flash == "" && m.confirm == nil:
+		return dim.Render(fit("type to filter  ↑↓ move  enter restart  esc back", m.w))
+	case m.actions != nil && m.flash == "" && m.confirm == nil:
+		return dim.Render(fit("↑↓ move  ←→ generations to keep  enter choose  esc close", m.w))
+	case m.healthSet != nil && m.flash == "" && m.confirm == nil:
+		return dim.Render(fit("↑↓ move  ←→ change  s save (admins)  esc close", m.w))
 	case m.flash != "":
 		if m.flashErr {
 			return red.Render(m.flash)
@@ -643,6 +653,9 @@ func helpLines() []string {
 		"  E             the machine's errors in full",
 		"  c             the fleet's commits; R reverts one (admins)",
 		"  u             fleet updates: when to check, which inputs, apply what was found",
+		"  A             the machine's actions: reboot, restart a service, clean up, deploy now",
+		"  B             reboot the machine",
+		"  W             when machines get warnings (disk, memory, unseen, behind)",
 		"  r             refresh now (it refreshes every 2 seconds)",
 		"  q             quit",
 		"",

@@ -17,7 +17,7 @@ import (
 )
 
 const fleetUsage = `Fleet services (run by the NixOS modules; see modules/README.md):
-  vex report --hub=<url> [--key=<host key>] [--host=<name>] [--once]
+  vex report --hub=<url> [--key=<host key>] [--host=<name>] [--hub-keys=<file>] [--state=<file>] [--once]
   vex hub --state=<dir> --repo=<git url> [--listen=<addr>] [--builder-status=<file>] [--ssh-key=<file>] [--socket=<path>] [--host-key=<file>]`
 
 func flagOr(flags map[string]string, name, def string) string {
@@ -67,7 +67,23 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	r := &status.Reporter{Host: host, URL: url, Signer: signer, Poll: poll, Heartbeat: heartbeat,
-		Log: log.New(stderr, "", 0)}
+		Log: log.New(stderr, "", 0), StateFile: flags["state"]}
+	// The hub's keys: actions it signs are run here (reboot, restart a
+	// service, clean up the store, deploy now). None: never.
+	if path := flags["hub-keys"]; path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			return fail(err)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "no hub keys in %s yet: actions from the hub are not run\n", path)
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				r.HubKeys = append(r.HubKeys, []byte(line))
+			}
+		}
+	}
 	if _, once := flags["once"]; once {
 		if err := r.Send(status.Collect(host)); err != nil {
 			return fail(err)

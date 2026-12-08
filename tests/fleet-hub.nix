@@ -68,6 +68,8 @@ pkgs.testers.runNixOSTest {
         # Never reachable: comin runs, fails to fetch, and says so.
         repo = "https://example.invalid/fleet.git";
         hubUrl = "http://server:5001";
+        # The server's host key is made at boot: the test writes it here.
+        hubKeysFile = "/etc/vex/hub-keys";
       };
       services.openssh.enable = true; # generates the host key reports are signed with
       environment.systemPackages = [
@@ -207,6 +209,25 @@ pkgs.testers.runNixOSTest {
         out = client.fail(f"{ssh} -i /root/sam vex@server revert {head}")
         out = client.succeed(f"{ssh} -i /root/sam vex@server revert {head} 2>&1 || true")
         assert "only admins" in out, out
+
+    with subtest("health in reports; actions run on the machine, signed by the hub"):
+        server.wait_until_succeeds("jq -e '.report.health.disks | length > 0' /var/lib/vex/reports/client.json", timeout=60)
+        server.succeed("jq -e '.report.units | map(.name) | index(\"sshd.service\")' /var/lib/vex/reports/client.json")
+        out = client.succeed(f"{ssh} -i /root/ada vex@server health")
+        assert "warn when a disk is over 90% full" in out, out
+        # Without the hub's key the agent is sent nothing.
+        out = client.succeed(f"{ssh} -i /root/ada vex@server action client restart sshd")
+        assert "cannot check the hub's key yet" in out, out
+        before = client.succeed("systemctl show -p MainPID --value sshd").strip()
+        client.succeed(f"mkdir -p /etc/vex && echo '{server_key}' > /etc/vex/hub-keys && systemctl restart vex-report")
+        client.wait_until_succeeds(f"{ssh} -i /root/ada vex@server log client | grep -q 'restart sshd.service: restarted sshd.service'", timeout=90)
+        after = client.succeed("systemctl show -p MainPID --value sshd").strip()
+        assert before != after, (before, after)
+        # sam may change client, not the server; nothing outside the list runs.
+        out = client.succeed(f"{ssh} -i /root/sam vex@server action server reboot 2>&1 || true")
+        assert "may not" in out, out
+        out = client.succeed(f"{ssh} -i /root/ada vex@server action client restart 'x;reboot' 2>&1 || true")
+        assert "not a service" in out, out
 
     with subtest("fleet updates: settings are a commit; only admins change them"):
         out = client.succeed(f"{ssh} -i /root/ada vex@server updates")

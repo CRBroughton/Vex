@@ -54,7 +54,11 @@ func reportEvents(prev *Stored, cur *status.Report, now time.Time) []Event {
 	p, c := prev.Report, cur
 
 	if cur.Uptime < p.Uptime {
-		add("info", "rebooted")
+		if hl := cur.Health; hl != nil && hl.Booted != "" {
+			add("info", "rebooted (kernel %s)", hl.Booted)
+		} else {
+			add("info", "rebooted")
+		}
 	}
 	if c.CominError != "" && p.CominError == "" {
 		add("error", "comin is not answering: %s", firstLine(c.CominError))

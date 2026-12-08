@@ -180,3 +180,52 @@ func TestPinned(t *testing.T) {
 		})
 	}
 }
+
+func TestWarnings(t *testing.T) {
+	gb := int64(1 << 30)
+	cases := []struct {
+		name     string
+		kind     string // modules: laptop
+		report   *status.Report
+		received time.Duration // before now
+		health   *hub.HealthSettings
+		state    State
+		summary  string
+		warnings int
+	}{
+		{"fine", "", &status.Report{Health: &status.Health{Disks: []status.Disk{{Mount: "/", Size: 100 * gb, Used: 50 * gb}}, MemTotal: 8 * gb, MemUsed: 2 * gb, Generations: 5}}, 0, nil, OK, "up to date at " + newRev[:7], 0},
+		{"disk and generations", "", &status.Report{Health: &status.Health{Disks: []status.Disk{{Mount: "/", Size: 100 * gb, Used: 91 * gb}}, Generations: 41}}, 0, nil, Attention, "disk / 91% full", 2},
+		{"a lower threshold", "", &status.Report{Health: &status.Health{Disks: []status.Disk{{Mount: "/", Size: 100 * gb, Used: 81 * gb}}}}, 0,
+			&hub.HealthSettings{DiskPercent: 80, MemoryPercent: 90, Generations: 30, NotSeenServer: 60, NotSeenWorkstation: 600, BehindDays: 7}, Attention, "disk / 81% full", 1},
+		{"memory", "", &status.Report{Health: &status.Health{MemTotal: 10 * gb, MemUsed: 95 * gb / 10}}, 0, nil, Attention, "memory 95% used", 1},
+		{"new kernel", "", &status.Report{NeedsReboot: true, Health: &status.Health{Kernel: "6.12.10", Booted: "6.12.9"}}, 0, nil, Attention, "needs a reboot: kernel 6.12.9 → 6.12.10", 0},
+		{"server gone an hour", "", &status.Report{}, 2 * time.Hour, nil, Offline, "not seen for 2h", 1},
+		{"server gone 5 minutes", "", &status.Report{}, 5 * time.Minute, nil, Offline, "offline: last report 5m ago", 0},
+		{"laptop asleep", "laptop", &status.Report{}, 5 * time.Hour, nil, Offline, "asleep or away: last seen 5h ago", 0},
+		{"laptop gone for days", "laptop", &status.Report{}, 4 * 24 * time.Hour, nil, Offline, "not seen for 4d", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := hub.Store{Dir: t.TempDir()}
+			_ = os.MkdirAll(filepath.Join(store.RepoDir(), "hosts", "desk"), 0o755)
+			_ = os.WriteFile(filepath.Join(store.RepoDir(), "hosts", "desk", "host-key.pub"), []byte("x"), 0o644)
+			mods := `{}`
+			if tc.kind != "" {
+				mods = `{"` + tc.kind + `": {}}`
+			}
+			_ = os.WriteFile(filepath.Join(store.RepoDir(), "hosts", "desk", "vex.json"), []byte(`{"host": "desk", "system": "x86_64-linux", "stateVersion": "25.11", "modules": `+mods+`}`), 0o644)
+			if tc.health != nil {
+				writeJSON(t, filepath.Join(store.RepoDir(), "health.json"), tc.health)
+			}
+			r := tc.report
+			r.Host, r.Comin = "desk", comin(done(newRev))
+			writeJSON(t, filepath.Join(store.Dir, "reports", "desk.json"), hub.Stored{Report: r, ReceivedAt: now.Add(-tc.received)})
+			builder := filepath.Join(t.TempDir(), "status.json")
+			writeJSON(t, builder, hub.Builder{Main: newRev})
+			h := Build(Source{Store: store, BuilderStatus: builder}, now).Hosts[0]
+			if h.State != tc.state || h.Summary != tc.summary || len(h.Warnings) != tc.warnings {
+				t.Fatalf("got %s %q %v, want %s %q (%d warnings)", h.State.Name(), h.Summary, h.Warnings, tc.state.Name(), tc.summary, tc.warnings)
+			}
+		})
+	}
+}

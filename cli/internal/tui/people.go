@@ -43,6 +43,7 @@ type typedConfirm struct {
 	err    string
 	people *hub.PeopleRequest // or
 	remove string             // a machine
+	action *hub.ActionRequest // or an action (rebooting the server)
 }
 
 // askLine is a one-line answer, e.g. a key to add.
@@ -314,6 +315,9 @@ func (m Model) typedKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.typed = nil
 		if t.people != nil {
 			return m.sendPeople(*t.people)
+		}
+		if t.action != nil {
+			return m.sendAction(*t.action)
 		}
 		m.busy = true
 		m.flash, m.flashErr = "removing "+t.remove+"...", false

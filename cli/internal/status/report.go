@@ -29,6 +29,11 @@ type Report struct {
 	CominError  string       `json:"cominError,omitempty"`
 	History     []Deployment `json:"history"` // newest first
 	Log         []string     `json:"log"`     // comin's recent journal, oldest first
+	Health      *Health      `json:"health,omitempty"`
+	Units       []Unit       `json:"units,omitempty"` // loaded services
+	// ActionsVerified: the agent checks actions from the hub against its
+	// key (vex.agent.hubKeys), so it may be sent some.
+	ActionsVerified bool `json:"actionsVerified,omitempty"`
 }
 
 // Comin is the agent's view: what it follows, fetched, built and deployed.
@@ -219,6 +224,11 @@ func Collect(host string) *Report {
 	if out, err := run("systemctl", "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager"); err == nil {
 		r.FailedUnits = ParseFailedUnits(out)
 	}
+	if out, err := run("systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "--no-pager"); err == nil {
+		r.Units = ParseUnits(out)
+	}
+	r.Health = CollectHealth()
+	r.NeedsReboot = r.NeedsReboot || NeedsReboot()
 	if out, err := run("journalctl", "-u", "comin", "-n", "60", "-o", "cat", "--no-pager"); err == nil {
 		r.Log = ParseCominLog(out)
 	}

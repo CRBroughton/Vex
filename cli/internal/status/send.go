@@ -24,10 +24,27 @@ type Reporter struct {
 	Collect   func(host string) *Report
 	Client    *http.Client
 	Log       *log.Logger
+
+	// HubKeys are the hub's public keys (authorized_keys lines): actions
+	// it signs with one are run. None: actions are never run.
+	HubKeys [][]byte
+	// StateFile keeps the newest action run, so none runs twice; "": in memory only.
+	StateFile string
+	// Exec runs an action; nil: Execute.
+	Exec func(Action) (output string, then func(), err error)
+	acts actions
+}
+
+func (r *Reporter) client() *http.Client {
+	if r.Client != nil {
+		return r.Client
+	}
+	return &http.Client{Timeout: 10 * time.Second}
 }
 
 // Send signs and posts one report.
 func (r *Reporter) Send(rep *Report) error {
+	rep.ActionsVerified = len(r.HubKeys) > 0
 	body, err := json.Marshal(rep)
 	if err != nil {
 		return err
@@ -42,11 +59,7 @@ func (r *Reporter) Send(rep *Report) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Vex-Signature", sig)
-	client := r.Client
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	resp, err := client.Do(req)
+	resp, err := r.client().Do(req)
 	if err != nil {
 		return err
 	}
@@ -55,13 +68,22 @@ func (r *Reporter) Send(rep *Report) error {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("hub said %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
+	if resp.StatusCode == http.StatusOK {
+		reply, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return err
+		}
+		if err := r.handleReply(reply, resp.Header.Get("X-Vex-Signature")); err != nil {
+			r.logf("%v", err)
+		}
+	}
 	return nil
 }
 
 // fingerprint is a report without the fields that change every time.
 func fingerprint(rep *Report) string {
 	c := *rep
-	c.Time, c.Uptime = time.Time{}, 0
+	c.Time, c.Uptime, c.Health = time.Time{}, 0, nil // health moves all the time: it goes with the heartbeat
 	b, _ := json.Marshal(c)
 	return string(b)
 }
@@ -102,5 +124,11 @@ func (r *Reporter) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+func (r *Reporter) logf(format string, args ...any) {
+	if r.Log != nil {
+		r.Log.Printf(format, args...)
 	}
 }

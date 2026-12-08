@@ -70,7 +70,8 @@ func (h *Hub) now() time.Time {
 
 var hostName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// ServeHTTP accepts POST /v1/report.
+// ServeHTTP accepts POST /v1/report (answering with actions) and
+// /v1/action-result.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/v1/health":
@@ -87,7 +88,18 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), code)
 			return
 		}
+		// The reply carries what the machine should run, signed.
+		var rep status.Report
+		_ = json.Unmarshal(body, &rep)
+		if reply, sig := h.actionReply(&rep); reply != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Vex-Signature", sig)
+			_, _ = w.Write(reply)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
+	case r.URL.Path == "/v1/action-result" && r.Method == http.MethodPost:
+		h.readResult(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -122,7 +134,7 @@ func (h *Hub) Accept(body []byte, signature string) (int, error) {
 	if prev != nil && !rep.Time.After(prev.Report.Time) {
 		return http.StatusConflict, fmt.Errorf("%s: report is not newer than the last one", rep.Host)
 	}
-	if err := h.Store.appendEvents(reportEvents(prev, &rep, now)); err != nil {
+	if err := h.Store.appendEvents(append(reportEvents(prev, &rep, now), h.rebootedEvents(&rep, prev)...)); err != nil {
 		return http.StatusInternalServerError, err
 	}
 	if err := h.Store.saveReport(&Stored{Report: &rep, ReceivedAt: now}); err != nil {

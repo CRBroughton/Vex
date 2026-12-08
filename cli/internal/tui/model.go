@@ -17,6 +17,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/status"
 )
 
 // Snapshot is everything one frame shows.
@@ -55,6 +56,12 @@ type Deps struct {
 	// Fleet updates (u); Updates nil: not shown.
 	Updates   func() UpdatesInfo
 	UpdatesOp func(hub.UpdatesRequest) (hub.EditResponse, error)
+
+	// Remote actions on a machine (A, B); nil: none. Person and Author
+	// are checked and filled in.
+	Action func(hub.ActionRequest) (hub.EditResponse, error)
+	// Health changes when machines get warnings (W, admins).
+	Health func(hub.HealthSettings) (hub.EditResponse, error)
 }
 
 const (
@@ -99,10 +106,12 @@ type Model struct {
 	pick   *hostPick
 	add    *addForm
 
-	histSel int          // selected deployment in the History tab
-	commits *commitList  // the fleet's commits (c)
-	errors  bool         // the selected host's errors in full (E)
-	updates *updatesView // fleet updates (u)
+	histSel   int          // selected deployment in the History tab
+	commits   *commitList  // the fleet's commits (c)
+	errors    bool         // the selected host's errors in full (E)
+	updates   *updatesView // fleet updates (u)
+	actions   *actionMenu  // a machine's actions (A)
+	healthSet *healthView  // when machines get warnings (W)
 
 	flash    string
 	flashErr bool
@@ -117,6 +126,7 @@ type pending struct {
 	people   *hub.PeopleRequest  // instead of edit
 	ops      *hub.OpsRequest     // or this
 	updates  *hub.UpdatesRequest // or this
+	action   *hub.ActionRequest  // or this
 	opsWhat  string
 }
 
@@ -247,6 +257,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.opsDone(msg), nil
 	case updatesDoneMsg:
 		return m.updatesDone(msg), nil
+	case actionDoneMsg:
+		return m.actionDone(msg), nil
 	case probeDoneMsg, joinStartedMsg:
 		m = m.joinUpdate(msg)
 		return m.spin()
@@ -293,6 +305,12 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.commits != nil {
 		return m.commitsKey(key)
 	}
+	if m.actions != nil && m.confirm == nil {
+		return m.actionsKey(key)
+	}
+	if m.healthSet != nil && m.confirm == nil {
+		return m.healthKey(key)
+	}
 	if m.errors {
 		m.errors = false
 		return m, nil
@@ -325,6 +343,9 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			if c.updates != nil {
 				return m.sendUpdates(*c.updates, c.opsWhat)
+			}
+			if c.action != nil {
+				return m.sendAction(*c.action)
 			}
 			return m.send(c.edit)
 		default:
@@ -370,6 +391,25 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "u":
 		if m.deps.Updates != nil {
 			return m.openUpdates(), nil
+		}
+		return m, nil
+	case "A":
+		if m.side == sideHosts {
+			return m.openActions()
+		}
+		return m, nil
+	case "B":
+		if h := m.selected(); m.side == sideHosts && h != nil && m.deps.Action != nil {
+			if err := m.deps.Person.CanEdit(hostTarget(h)); err != nil {
+				m.flash, m.flashErr = err.Error(), true
+				return m, nil
+			}
+			return m.askAction(h.Name, status.Action{Kind: "reboot"}), nil
+		}
+		return m, nil
+	case "W":
+		if m.snap.View != nil && m.deps.Health != nil {
+			m.healthSet = &healthView{draft: m.snap.View.Health}
 		}
 		return m, nil
 	case "X":

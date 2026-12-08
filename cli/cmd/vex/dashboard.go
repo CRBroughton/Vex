@@ -63,6 +63,19 @@ func runDashboard(cfg serveConfig, p *access.Person, stderr io.Writer) int {
 	}
 	deps.Commits = func() []hub.Commit { return hub.Commits(cfg.store.RepoDir(), 40) }
 	deps.Updates = func() tui.UpdatesInfo { return cfg.updates() }
+	deps.Action = func(req hub.ActionRequest) (hub.EditResponse, error) {
+		return sendAction(cfg, p, req)
+	}
+	deps.Health = func(s hub.HealthSettings) (hub.EditResponse, error) {
+		if !p.Admin() {
+			return hub.EditResponse{}, fmt.Errorf("%s may not change when machines get warnings (only admins)", p.Name)
+		}
+		resp, err := hub.SendHealth(cfg.socket, hub.HealthRequest{Settings: s, Author: p.Author()})
+		if err == nil && resp.Error != "" {
+			err = errors.New(resp.Error)
+		}
+		return resp, err
+	}
 	deps.UpdatesOp = func(req hub.UpdatesRequest) (hub.EditResponse, error) {
 		if !p.Admin() {
 			return hub.EditResponse{}, fmt.Errorf("%s may not change fleet updates (only admins, fleet.json)", p.Name)

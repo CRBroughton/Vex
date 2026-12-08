@@ -42,6 +42,26 @@ type Host struct {
 	Users           []string
 	Joining         *hub.Progress // vex join's latest step, until the machine reports
 	Pin             *hub.Pin      // held at a commit of its own (pins.json)
+	// Kind is server, laptop or desktop, from its modules.
+	Kind string
+	// Warnings are what health.json warns about, most urgent first.
+	Warnings []string
+	// Actions are what people asked the machine to do, newest last.
+	Actions []hub.ActionRecord
+}
+
+// Workstation: a laptop or desktop, which sleeps and travels.
+func (h *Host) Workstation() bool { return h.Kind == "laptop" || h.Kind == "desktop" }
+
+// OpenActions are the actions the machine has not answered yet.
+func (h *Host) OpenActions() []hub.ActionRecord {
+	var out []hub.ActionRecord
+	for _, a := range h.Actions {
+		if a.Open() {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Want is the commit the host should run: its pin, or the newest.
@@ -67,6 +87,8 @@ type View struct {
 	// Preview is the builder's build of Update for every machine; nil:
 	// none (yet).
 	Preview *hub.Preview
+	// Health is when machines get warnings (health.json).
+	Health hub.HealthSettings
 }
 
 // UpdateBadge says what about fleet updates needs someone: an update
@@ -148,6 +170,8 @@ func Build(src Source, now time.Time) *View {
 	}
 	f, _ := fleet.Load(src.Store.RepoDir())
 	pins := hub.ReadPins(src.Store.RepoDir())
+	v.Health = hub.ReadHealthSettings(src.Store.RepoDir())
+	actions := src.Store.AllActions()
 	us := src.Store.Updates()
 	v.Update, v.UpdateError = us.Pending, us.CheckError
 	if pv := hub.ReadPreview(src.BuilderStatus); us.Pending != nil && pv != nil && pv.Rev == us.Pending.Rev {
@@ -190,7 +214,15 @@ func Build(src Source, now time.Time) *View {
 				h.Users = fleet.HostUsers(f.Hosts[name].Doc)
 			}
 		}
+		h.Kind = "server"
+		for _, m := range h.Modules {
+			if m == "laptop" || m == "desktop" {
+				h.Kind = m
+			}
+		}
+		h.Actions = actions[name].List
 		v.derive(h)
+		v.warn(h)
 		v.Hosts = append(v.Hosts, h)
 	}
 	sort.Slice(v.Hosts, func(a, b int) bool {
@@ -352,4 +384,74 @@ func (h *Host) LatestReport() *status.Report {
 		return nil
 	}
 	return h.Report.Report
+}
+
+// warn sets a host's health warnings, and turns an otherwise fine host to
+// Attention with the first as its summary.
+func (v *View) warn(h *Host) {
+	if h.Report == nil || h.Joining != nil {
+		return
+	}
+	s := v.Health
+	r := h.Report.Report
+	if h.State == Offline {
+		limit := s.NotSeenServer
+		if h.Workstation() {
+			limit = s.NotSeenWorkstation
+		}
+		age := v.Now.Sub(h.Report.ReceivedAt)
+		if age > time.Duration(limit)*time.Minute {
+			h.Warnings = append(h.Warnings, "not seen for "+strings.TrimSuffix(v.Ago(h.Report.ReceivedAt), " ago"))
+			h.Summary = h.Warnings[0]
+		} else if h.Workstation() {
+			h.Summary = "asleep or away: last seen " + v.Ago(h.Report.ReceivedAt)
+		}
+		return
+	}
+	if hl := r.Health; hl != nil {
+		for _, d := range hl.Disks {
+			if d.Percent() >= s.DiskPercent {
+				h.Warnings = append(h.Warnings, fmt.Sprintf("disk %s %d%% full", d.Mount, d.Percent()))
+			}
+		}
+		if hl.MemTotal > 0 && int(hl.MemUsed*100/hl.MemTotal) >= s.MemoryPercent {
+			h.Warnings = append(h.Warnings, fmt.Sprintf("memory %d%% used", hl.MemUsed*100/hl.MemTotal))
+		}
+		if hl.Generations > s.Generations {
+			h.Warnings = append(h.Warnings, fmt.Sprintf("%d system generations kept (A cleans up)", hl.Generations))
+		}
+	}
+	if want := v.Want(h); want != "" && h.Deployed != "" && h.Deployed != want {
+		if c := r.Comin; c != nil {
+			last := c.Deployment.EndedAt
+			if last.IsZero() {
+				for _, d := range r.History {
+					if d.Status == "done" {
+						last = d.EndedAt
+						break
+					}
+				}
+			}
+			if !last.IsZero() && v.Now.Sub(last) > time.Duration(s.BehindDays)*24*time.Hour {
+				h.Warnings = append(h.Warnings, "behind for "+strings.TrimSuffix(v.Ago(last), " ago"))
+			}
+		}
+	}
+	if r.NeedsReboot {
+		reason := "needs a reboot"
+		if hl := r.Health; hl != nil && hl.Kernel != "" && hl.Booted != "" && hl.Kernel != hl.Booted {
+			reason = fmt.Sprintf("needs a reboot: kernel %s → %s", hl.Booted, hl.Kernel)
+		}
+		if h.State == Attention && h.Summary == "needs a reboot" {
+			h.Summary = reason
+		}
+		for _, a := range h.OpenActions() {
+			if a.Kind == "reboot" {
+				h.Summary = "rebooting, asked by " + a.By
+			}
+		}
+	}
+	if len(h.Warnings) > 0 && h.State == OK {
+		h.State, h.Summary = Attention, h.Warnings[0]
+	}
 }

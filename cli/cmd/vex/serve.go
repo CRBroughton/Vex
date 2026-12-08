@@ -16,6 +16,7 @@ import (
 	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/fleetview"
 	"github.com/CRBroughton/vex/cli/internal/hub"
+	"github.com/CRBroughton/vex/cli/internal/status"
 	"github.com/CRBroughton/vex/cli/internal/tui"
 )
 
@@ -39,6 +40,9 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   commits                                      the fleet's newest commits
   updates                                      when the server checks for updates, and any waiting
   updates check | apply | drop                 (admins) check now; apply or drop the update waiting
+  action <host> reboot | restart <unit> | gc [keep] | deploy   run on the machine, within a minute of its next report
+  health                                       when machines get warnings
+  health set disk=90 memory=90 generations=30 server=60 workstation=4320 behind=7   (admins; minutes, days)
   updates set every=week day=sunday at=03:00 then=wait inputs=vex,…   (admins) change when and what
 Changes are committed to the fleet repo as you, built by the server, and
 deployed by each machine once built. <target> is a host or user:<name>.`
@@ -174,6 +178,10 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serveList(cfg, p, words[1:], stdout, stderr)
 	case "updates":
 		return serveUpdates(cfg, p, words[1:], stdout, stderr)
+	case "action":
+		return serveAction(cfg, p, words[1:], stdout, stderr)
+	case "health":
+		return serveHealth(cfg, p, words[1:], stdout, stderr)
 	case "hold", "release", "rollback", "revert", "retry", "commits":
 		return serveOps(cfg, p, words, stdout, stderr)
 	case "install-key":
@@ -625,6 +633,118 @@ func serveUpdates(cfg serveConfig, p *access.Person, args []string, stdout, stde
 	case resp.Rev != "":
 		fmt.Fprintf(stdout, "%s (%.7s)\n", map[string]string{"apply": "applied: the server builds it, then every machine deploys it", "set": "saved"}[args[0]], resp.Rev)
 	case resp.Message != "":
+		fmt.Fprintln(stdout, resp.Message)
+	}
+	return 0
+}
+
+// sendAction queues an action as p, who must be allowed to change the machine.
+func sendAction(cfg serveConfig, p *access.Person, req hub.ActionRequest) (hub.EditResponse, error) {
+	if err := p.CanEdit(fleet.Target{Kind: "host", Name: req.Host}); err != nil {
+		return hub.EditResponse{}, err
+	}
+	req.Author = p.Author()
+	resp, err := hub.SendAction(cfg.socket, req)
+	if err == nil && resp.Error != "" {
+		err = errors.New(resp.Error)
+	}
+	return resp, err
+}
+
+func serveAction(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	usage := func() int {
+		fmt.Fprintln(stderr, "usage: action <host> reboot | restart <unit> | gc [keep] | deploy")
+		return 2
+	}
+	if len(args) < 2 {
+		return usage()
+	}
+	a := status.Action{Kind: args[1]}
+	switch {
+	case a.Kind == "restart" && len(args) == 3:
+		a.Unit = args[2]
+		if !strings.Contains(a.Unit, ".") {
+			a.Unit += ".service"
+		}
+	case a.Kind == "gc" && len(args) <= 3:
+		a.Keep = 5
+		if len(args) == 3 {
+			n, err := strconv.Atoi(args[2])
+			if err != nil {
+				return usage()
+			}
+			a.Keep = n
+		}
+	case (a.Kind == "reboot" || a.Kind == "deploy") && len(args) == 2:
+	default:
+		return usage()
+	}
+	resp, err := sendAction(cfg, p, hub.ActionRequest{Host: args[0], Action: a})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%s: %s: %s\n", args[0], a.Describe(), resp.Message)
+	return 0
+}
+
+func serveHealth(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	s := hub.ReadHealthSettings(cfg.store.RepoDir())
+	if len(args) == 0 {
+		fmt.Fprintf(stdout, "warn when a disk is over %d%% full, memory over %d%% used, over %d system generations kept,\n", s.DiskPercent, s.MemoryPercent, s.Generations)
+		fmt.Fprintf(stdout, "a server unseen for %s, a laptop or desktop unseen for %s, or a machine behind for %d days\n",
+			hub.Minutes(s.NotSeenServer), hub.Minutes(s.NotSeenWorkstation), s.BehindDays)
+		for _, h := range cfg.view(p, 0).Hosts {
+			for _, w := range h.Warnings {
+				fmt.Fprintf(stdout, "  %s: %s\n", h.Name, w)
+			}
+		}
+		return 0
+	}
+	if args[0] != "set" {
+		fmt.Fprintln(stderr, "usage: health [set key=value…]")
+		return 2
+	}
+	if !p.Admin() {
+		fmt.Fprintf(stderr, "error: %s may not change when machines get warnings (only admins)\n", p.Name)
+		return 1
+	}
+	for _, kv := range args[1:] {
+		k, v, ok := strings.Cut(kv, "=")
+		n, err := strconv.Atoi(v)
+		if !ok || err != nil {
+			fmt.Fprintf(stderr, "error: %q: want key=number\n", kv)
+			return 2
+		}
+		switch k {
+		case "disk":
+			s.DiskPercent = n
+		case "memory":
+			s.MemoryPercent = n
+		case "generations":
+			s.Generations = n
+		case "server":
+			s.NotSeenServer = n
+		case "workstation":
+			s.NotSeenWorkstation = n
+		case "behind":
+			s.BehindDays = n
+		default:
+			fmt.Fprintf(stderr, "error: no setting %q (disk, memory, generations, server, workstation, behind)\n", k)
+			return 2
+		}
+	}
+	resp, err := hub.SendHealth(cfg.socket, hub.HealthRequest{Settings: s, Author: p.Author()})
+	if err == nil && resp.Error != "" {
+		err = errors.New(resp.Error)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	if resp.Rev != "" {
+		fmt.Fprintf(stdout, "saved (%.7s)\n", resp.Rev)
+	} else {
 		fmt.Fprintln(stdout, resp.Message)
 	}
 	return 0

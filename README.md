@@ -272,6 +272,13 @@ Fleet updates (`u` in the dashboard, or `ssh vex@<server> updates`): the server 
 
 Settings are `updates.json` in the fleet repo, changed by commits as you (`updates set every=week day=sunday at=03:00 then=wait inputs=all`). Only admins change settings, check, apply or drop.
 
+Health, reboots and remote actions, on the selected machine in the dashboard or as `ssh vex@<server> …`:
+- **Health:** each machine reports its disks, memory, load, system generations and kernel (running, and after a reboot), shown in its Status tab. A machine gets a warning (▲, its first warning as its summary) when a disk or memory is over a limit, it keeps too many generations, it is behind for days, or it has not reported for a while: an hour for servers, three days for laptops and desktops (the laptop or desktop module), which sleep and travel. `W` sets the limits (`health`, `health set disk=85 server=120`), as `health.json` in the fleet repo.
+- **Reboots:** a machine whose kernel, modules or initrd changed says `needs a reboot: kernel 6.12.9 → 6.12.10`. `B` reboots it (`action <host> reboot`); the feed says when it is back, and with which kernel. Rebooting the server the dashboard runs on asks for its name.
+- **Actions** (`A`, `action <host> …`): reboot, restart one of its services (picked from those it reports, failed first), clean up the Nix store keeping N system generations, or deploy now (comin fetches straight away). Anyone who may change a machine may act on it.
+
+Actions are pulled, not pushed: the hub keeps a queue per machine, and answers the machine's next report (within a minute) with what to run, signed with its SSH host key. The agent runs only actions signed by the hub's key (`vex.agent.hubKeys`, which a fleet sets from the hub server's `host-key.pub`), only these four kinds with checked arguments, and each only once, then reports the result. A machine asleep runs its actions when it wakes. Nothing on the server can log in to a machine.
+
 People are managed from the dashboard too: `p` switches the left panel from hosts to people. For each person:
 - **Access:** their role, their machines, their SSH keys (`a` add, `d` remove) and when they last connected. Admins also choose their machines (`m`), make them admin or not (`A`) and revoke them (`X`, typing their name).
 - **Modules:** their home settings (`users/<name>/vex.json`), on every machine they use.

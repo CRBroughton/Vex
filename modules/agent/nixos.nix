@@ -88,6 +88,25 @@ in
       '';
     };
 
+    hubKeys = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "ssh-ed25519 AAAA… root@server" ];
+      description = ''
+        Public keys of the fleet hub (its SSH host key). Actions the hub
+        signs with one (reboot, restart a service, clean up the Nix store,
+        deploy now) are run on this machine. Empty: none are. A fleet
+        (`mkFleet`) sets it from the hub server's `hosts/<name>/host-key.pub`.
+      '';
+    };
+
+    hubKeysFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/etc/vex/hub-keys";
+      description = "A file of the hub's public keys, one per line, read when the agent starts: instead of `hubKeys`.";
+    };
+
     cache = {
       url = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
@@ -155,9 +174,23 @@ in
       path = [
         config.services.comin.package
         config.systemd.package
+        config.nix.package # actions: clean up the Nix store
       ];
       serviceConfig = {
-        ExecStart = "${lib.getExe vex} report --hub=${toString cfg.hubUrl} --host=${config.networking.hostName}";
+        ExecStart = lib.concatStringsSep " " (
+          [
+            (lib.getExe vex)
+            "report"
+            "--hub=${toString cfg.hubUrl}"
+            "--host=${config.networking.hostName}"
+            "--state=/var/lib/vex-agent/last-action"
+          ]
+          ++ lib.optional (cfg.hubKeysFile != null) "--hub-keys=${cfg.hubKeysFile}"
+          ++ lib.optional (
+            cfg.hubKeysFile == null && cfg.hubKeys != [ ]
+          ) "--hub-keys=${pkgs.writeText "vex-hub-keys" (lib.concatLines cfg.hubKeys)}"
+        );
+        StateDirectory = "vex-agent";
         Restart = "always";
         RestartSec = 10;
       };
