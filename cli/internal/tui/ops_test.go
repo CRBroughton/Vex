@@ -91,7 +91,7 @@ func TestRollBackFromHistory(t *testing.T) {
 	// The builder's commit to go back shows as the commit it stands for.
 	host := h.m.selected()
 	host.Report.Report.History = append([]status.Deployment{{Commit: "f00d", Status: "done", Operation: "switch", Message: "vex: desk runs " + older}}, host.Report.Report.History...)
-	if s := h.screen(t); !strings.Contains(s, "1111111  switch") || !strings.Contains(s, "back to") {
+	if s := h.screen(t); !strings.Contains(s, "1111111  switch") || strings.Contains(s, "vex: desk runs") {
 		t.Fatalf("%s", s)
 	}
 }

@@ -29,6 +29,9 @@ func firstLine(s string) string {
 }
 
 func describe(rev, msg string) string {
+	if runs := RunsCommit(rev, msg); runs != rev {
+		return short(runs) // the builder's copy of it: its message says nothing
+	}
 	if msg == "" {
 		return short(rev)
 	}

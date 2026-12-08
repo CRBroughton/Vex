@@ -100,3 +100,10 @@ func TestRunsCommit(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFeedNamesTheCommitGoneBackTo(t *testing.T) {
+	rev := strings.Repeat("ab", 20)
+	if got := describe("3951ac0aaaaaaa", "vex: laptop runs "+rev); got != "abababa" {
+		t.Fatal(got)
+	}
+}

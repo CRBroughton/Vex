@@ -515,9 +515,6 @@ func (m Model) historyLines(h *fleetview.Host, w int) []string {
 		runs, msg := hub.RunsCommit(d.Commit, d.Message), d.Message
 		if runs != d.Commit || msg == "" {
 			msg = v.Message(runs)
-			if runs != d.Commit {
-				msg = yellow.Render("back to ") + msg
-			}
 		}
 		line := fmt.Sprintf("%s %s  %-6s %s  %s", mark, fleetview.Short(runs), d.Operation, dim.Render(when), msg)
 		if m.focus == focusMain && i == m.histSel {
