@@ -132,8 +132,10 @@ func CollectHealth() *Health {
 			h.Load1, _ = strconv.ParseFloat(f[0], 64)
 		}
 	}
-	gens, _ := filepath.Glob("/nix/var/nix/profiles/system-*-link")
-	h.Generations = len(gens)
+	for _, p := range SystemProfiles() {
+		gens, _ := filepath.Glob(p + "-*-link")
+		h.Generations = max(h.Generations, len(gens))
+	}
 	cur, _ := filepath.EvalSymlinks("/run/current-system/kernel")
 	booted, _ := filepath.EvalSymlinks("/run/booted-system/kernel")
 	h.Kernel, h.Booted = KernelVersion(cur), KernelVersion(booted)
@@ -151,4 +153,17 @@ func NeedsReboot() bool {
 		}
 	}
 	return false
+}
+
+// SystemProfiles are the machine's system profiles: the installed one
+// and those of tools that deploy, such as comin's system-profiles/comin.
+var SystemProfiles = func() []string {
+	out := []string{"/nix/var/nix/profiles/system"}
+	others, _ := filepath.Glob("/nix/var/nix/profiles/system-profiles/*")
+	for _, p := range others {
+		if !strings.HasSuffix(p, "-link") {
+			out = append(out, p)
+		}
+	}
+	return out
 }

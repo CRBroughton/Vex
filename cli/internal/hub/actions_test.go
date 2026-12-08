@@ -151,6 +151,11 @@ func TestActions(t *testing.T) {
 }
 
 func TestExecuteGC(t *testing.T) {
+	old := status.SystemProfiles
+	status.SystemProfiles = func() []string {
+		return []string{"/nix/var/nix/profiles/system", "/nix/var/nix/profiles/system-profiles/comin"}
+	}
+	t.Cleanup(func() { status.SystemProfiles = old })
 	var cmds []string
 	run := func(name string, args ...string) ([]byte, error) {
 		cmds = append(cmds, name+" "+strings.Join(args, " "))
@@ -163,7 +168,7 @@ func TestExecuteGC(t *testing.T) {
 	if err != nil || then != nil || out != "kept 5 generations; 1201 store paths deleted, 6243.12 MiB freed" {
 		t.Fatal(out, err)
 	}
-	want := "nix-env -p /nix/var/nix/profiles/system --delete-generations +5|nix-collect-garbage |/nix/var/nix/profiles/system/bin/switch-to-configuration boot"
+	want := "nix-env -p /nix/var/nix/profiles/system --delete-generations +5|nix-env -p /nix/var/nix/profiles/system-profiles/comin --delete-generations +5|nix-collect-garbage "
 	if got := strings.Join(cmds, "|"); got != want {
 		t.Fatal(got)
 	}

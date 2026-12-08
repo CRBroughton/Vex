@@ -108,16 +108,18 @@ func Execute(a Action, run Runner) (output string, then func(), err error) {
 		}
 		return "comin restarted: it fetches the fleet repo now", nil, nil
 	case "gc":
-		if _, err := run("nix-env", "-p", "/nix/var/nix/profiles/system", "--delete-generations", "+"+strconv.Itoa(a.Keep)); err != nil {
-			return "", nil, err
+		// Each system profile keeps its newest Keep generations: comin's
+		// (system-profiles/comin) as much as the installed one. The boot
+		// menu is left alone, as nix.gc leaves it: rewriting it from a
+		// profile could make an old system the default.
+		for _, p := range SystemProfiles() {
+			if _, err := run("nix-env", "-p", p, "--delete-generations", "+"+strconv.Itoa(a.Keep)); err != nil {
+				return "", nil, err
+			}
 		}
 		out, err := run("nix-collect-garbage")
 		if err != nil {
 			return "", nil, err
-		}
-		// The boot menu still lists the generations just deleted.
-		if _, err := run("/nix/var/nix/profiles/system/bin/switch-to-configuration", "boot"); err != nil {
-			return "", nil, fmt.Errorf("cleaned up, but updating the boot menu failed: %w", err)
 		}
 		msg := fmt.Sprintf("kept %d generations", a.Keep)
 		if m := freed.FindSubmatch(out); m != nil {
