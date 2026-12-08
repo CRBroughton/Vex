@@ -265,8 +265,9 @@ Fleet updates (`u` in the dashboard, or `ssh vex@<server> updates`): the server 
 - **When:** never (only when asked), every day, every week on a day, or every month on a date (1 to 28), at a time in 30-minute steps, in the server's time zone. The default is every Sunday at 03:00.
 - **Which inputs:** any of the fleet flake's own inputs; all of them by default.
 - **Then:** wait for your OK (the default), or apply it by itself.
-- **Check now** (`U`, `updates check`): runs `nix flake update` on a copy of the fleet's flake. Nothing is committed: the dashboard lists each input that moved, with its old and new date and revision.
-- **Apply** (`A`, `updates apply`): one commit of the new `flake.lock`; the server builds every machine, and each deploys it. A machine that does not build keeps what it runs, and `E` says why. To keep a machine off an update, hold it (`H`) first.
+- **Check now** (`U`, `updates check`): runs `nix flake update` on a copy of the fleet's flake. The dashboard lists each input that moved, with its old and new date and revision.
+- **Preview:** an update found is a commit on the `vex/update` branch, not on main. The server builds every machine at it and publishes nothing, so no machine moves. The dashboard then lists each machine: built, with how many packages change, the size change and whether its kernel changes (a reboot); or failed, with the error. `d` on a machine shows its package changes (`nix store diff-closures`) or its build log. The Fleet box says `update ready: builds on all 3`, or `on 2 of 3`.
+- **Apply** (`A`, `updates apply`): main moves to exactly the commit the server built, so the machines deploy what was previewed, from builds already in the cache. (If main moved since, the new `flake.lock` is committed on top instead.) A machine that did not build keeps what it runs; hold it (`H`) first to keep it off the update. With "apply it by itself", the schedule's update applies only once it builds on every machine.
 - **Drop** (`X`, `updates drop`): forget the update found; the next check finds it again.
 
 Settings are `updates.json` in the fleet repo, changed by commits as you (`updates set every=week day=sunday at=03:00 then=wait inputs=all`). Only admins change settings, check, apply or drop.
