@@ -1,0 +1,89 @@
+{
+  "name": "firewall",
+  "description": "Firewall: closed unless opened, per network",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "networking.firewall.enable",
+    "networking.firewall.allowPing",
+    "networking.firewall.logRefusedConnections",
+    "networking.firewall.trustedInterfaces"
+  ],
+  "contributes": [
+    "firewall"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "allowPing": {
+        "default": true,
+        "description": "Whether to answer ping.",
+        "type": "boolean"
+      },
+      "enable": {
+        "default": true,
+        "description": "Whether to run the firewall: nothing comes in unless a module or these options open it.",
+        "type": "boolean"
+      },
+      "logRefused": {
+        "default": false,
+        "description": "Whether to log refused connections (noisy on a machine on the internet).",
+        "type": "boolean"
+      },
+      "tailnet": {
+        "additionalProperties": false,
+        "properties": {
+          "tcp": {
+            "default": [],
+            "description": "TCP ports to open on the tailnet only (tailscale0).",
+            "items": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "trust": {
+            "default": false,
+            "description": "Whether to let everything in from the tailnet. Tailscale's ACL\npolicy then decides who reaches the machine; leave it off to keep\nthe firewall in charge.",
+            "type": "boolean"
+          },
+          "udp": {
+            "default": [],
+            "description": "UDP ports to open on the tailnet only.",
+            "items": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "tcp": {
+        "default": [],
+        "description": "TCP ports to open on every network (on top of what modules open).",
+        "items": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "udp": {
+        "default": [],
+        "description": "UDP ports to open on every network.",
+        "items": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  }
+}

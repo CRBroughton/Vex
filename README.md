@@ -428,6 +428,38 @@ Every machine runs an SSH server that takes keys only: no passwords, and root by
 | `vex.ssh.rootLogin` | `"keys"` or `"no"` | `"keys"` | Whether root may log in (by key only). |
 | `vex.ssh.openFirewall` | bool | `true` | Open the SSH port to every network, not just the tailnet. |
 
+### Firewall (`vex.firewall`) — VexOS only
+
+Closed unless opened: modules open what they need, and these options open the rest, on every network or on the tailnet alone. On by default.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.firewall.enable` | bool | `true` | Run the firewall. |
+| `vex.firewall.tcp` / `.udp` | list of ports | `[]` | Open on every network. |
+| `vex.firewall.tailnet.tcp` / `.udp` | list of ports | `[]` | Open on the tailnet only. |
+| `vex.firewall.tailnet.trust` | bool | `false` | Let everything in from the tailnet (Tailscale's ACL decides). |
+| `vex.firewall.allowPing` | bool | `true` | Answer ping. |
+| `vex.firewall.logRefused` | bool | `false` | Log refused connections. |
+
+### Backups (`vex.backups`) — VexOS only
+
+[restic](https://restic.net) on a schedule, pruned to a few dailies, weeklies and monthlies.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.backups.enable` | bool | `false` | Back up on a schedule. |
+| `vex.backups.repository` | string | `null` | Where, as restic names it: a path, `sftp:host:/path`, `s3:…`, `b2:…`, `rest:…`. One per machine. |
+| `vex.backups.passwordFile` | string | `null` | The repository's password (an agenix secret). |
+| `vex.backups.environmentFile` | string | `null` | `KEY=value` lines for restic, e.g. S3 credentials. |
+| `vex.backups.paths` | list | `["/home"]` | What to back up. |
+| `vex.backups.exclude` | list | caches, Trash, `node_modules`, `target` | What to leave out. |
+| `vex.backups.schedule` | string | `"daily"` | systemd `OnCalendar`; a missed run happens at next boot. |
+| `vex.backups.keep.daily` / `.weekly` / `.monthly` | int | `7` / `4` / `6` | How many to keep. |
+
+```json
+"backups": { "enable": true, "repository": "sftp:backup@nas:/srv/restic/laptop", "passwordFile": "/run/agenix/restic-password" }
+```
+
 ### Optional Modules — opt-in
 
 Heavier modules — the `vex.ai` assistant, the `vex.media` media server, and the fleet `vex.server` and `vex.agent` — are marked optional in their manifests and are not auto-imported. See [`modules/README.md`](modules/README.md) for how modules are laid out, each optional module's options, and how to opt in.

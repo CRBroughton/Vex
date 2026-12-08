@@ -1,0 +1,111 @@
+{
+  "name": "backups",
+  "description": "Backups with restic, on a schedule",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.restic.backups.vex"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable backups with restic, on a schedule.",
+        "type": "boolean"
+      },
+      "environmentFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Absolute path to a file of KEY=value lines restic reads, e.g. AWS_ACCESS_KEY_ID for s3."
+      },
+      "exclude": {
+        "default": [
+          "/home/*/.cache",
+          "/home/*/.local/share/Trash",
+          "**/node_modules",
+          "**/target"
+        ],
+        "description": "Patterns to leave out (restic --exclude).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "keep": {
+        "additionalProperties": false,
+        "properties": {
+          "daily": {
+            "default": 7,
+            "description": "Daily backups to keep.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "monthly": {
+            "default": 6,
+            "description": "Monthly backups to keep.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weekly": {
+            "default": 4,
+            "description": "Weekly backups to keep.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "passwordFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Absolute path to the repository's password (an agenix secret); kept out of the Nix store."
+      },
+      "paths": {
+        "default": [
+          "/home"
+        ],
+        "description": "What to back up.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "repository": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Where the backups go, as restic names it: a path, sftp:host:/path,\ns3:…, b2:…, rest:…. Each machine wants its own."
+      },
+      "schedule": {
+        "default": "daily",
+        "description": "When to back up (systemd OnCalendar). A missed run happens at next boot.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

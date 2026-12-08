@@ -67,6 +67,14 @@ test-os:
 test-os-server:
     cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
+# Switch every module on and check it sets what it says (evaluation only)
+test-modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    failed=$(nix eval --impure --json --file tests/modules.nix)
+    [ "$failed" = "[]" ] || { echo "failed: $failed"; exit 1; }
+    echo "modules: all checks pass"
+
 # Evaluate the data-driven playground host and the data-driven macOS user (no IFD)
 test-data:
     cd playground && nix build '.#nixosConfigurations.data-demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
