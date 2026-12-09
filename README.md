@@ -11,6 +11,8 @@ Vex comes in two flavours:
 - **VexOS** - everything in Vex, plus full NixOS system management. Desktop environment, services, hardware, secrets, and fleet management. 
 
 
+**Running several machines?** Start with [Running a fleet with Vex](docs/fleet.md): one server builds, caches and deploys every machine, with a dashboard over SSH.
+
 ## Getting Started
 
 Vex is a library, you consume it from your own configuration repository rather than cloning it directly.
