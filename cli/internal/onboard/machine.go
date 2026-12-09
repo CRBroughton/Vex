@@ -74,15 +74,15 @@ type Probe struct {
 }
 
 // Boards are the machines vex makes an SD card image for.
-var Boards = map[string]string{"raspberry-pi-4": "4"}
+var Boards = map[string]string{"raspberry-pi-3": "3", "raspberry-pi-4": "4"}
 
 // BoardProbe is what a board is, as a probe would say: it boots with
 // U-Boot, gets its address by DHCP and has no disk to pick.
 func BoardProbe(board string) (Probe, error) {
 	if _, ok := Boards[board]; !ok {
-		return Probe{}, fmt.Errorf("%q is not a board vex knows (raspberry-pi-4)", board)
+		return Probe{}, fmt.Errorf("%q is not a board vex knows (raspberry-pi-3, raspberry-pi-4)", board)
 	}
-	return Probe{Arch: "aarch64", Board: board, DHCP: true, OS: "Raspberry Pi 4"}, nil
+	return Probe{Arch: "aarch64", Board: board, DHCP: true, OS: "Raspberry Pi " + Boards[board]}, nil
 }
 
 // System is the Nix system of the target, e.g. x86_64-linux.

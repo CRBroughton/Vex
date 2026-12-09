@@ -20,7 +20,7 @@ import (
 )
 
 const joinUsage = `Usage: vex join <address> [flags]
-       vex join --board=raspberry-pi-4 [flags]
+       vex join --board=raspberry-pi-4|raspberry-pi-3 [flags]
 
 Adds the machine at <address> (root SSH by key: an installer, any Linux, or
 NixOS) to your fleet: the server writes its files, keys and secrets; this
@@ -37,7 +37,7 @@ anything not given as a flag.
   --replace               a machine of this name is in the fleet (rejoining after a wipe):
                           take its place, in the same commit
   --identity=<file>       your SSH private key (default ~/.ssh/id_ed25519), opens the host key
-  --board=raspberry-pi-4  a machine that starts from an SD card: the server builds its
+  --board=raspberry-pi-4  a machine that starts from an SD card (or raspberry-pi-3): the server builds its
                           image (with its host key) for you to write to a card and boot
   --image-dir=<dir>       where the image goes (default: here)
 `

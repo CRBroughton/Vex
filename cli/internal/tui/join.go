@@ -248,8 +248,8 @@ func (m Model) joinKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if v == "" {
 			return m, nil
 		}
-		if strings.EqualFold(v, "pi") {
-			f.board = "raspberry-pi-4"
+		if b, ok := map[string]string{"pi": "raspberry-pi-4", "pi4": "raspberry-pi-4", "pi3": "raspberry-pi-3"}[strings.ToLower(v)]; ok {
+			f.board = b
 			f.probe, _ = onboard.BoardProbe(f.board)
 			f.target, f.stage, f.text, f.err = "", jName, nil, ""
 			return m, nil
@@ -396,8 +396,8 @@ func (m Model) joinLines(w, rows int) []string {
 	switch stage {
 	case jAddress:
 		out = append(out, "The server installs it over SSH as root, from its own cache.",
-			"For a Raspberry Pi 4, type "+bold.Render("pi")+": the server builds an SD card image for it.", "")
-		field("Address", "Where is the machine? (its IP or host name, or pi)")
+			"For a Raspberry Pi, type "+bold.Render("pi4")+" or "+bold.Render("pi3")+": the server builds an SD card image for it.", "")
+		field("Address", "Where is the machine? (its IP or host name, or pi4, pi3)")
 	case jProbing:
 		out = append(out, cyan.Render(spinFrames[m.frame%len(spinFrames)])+" looking at root@"+f.target+" …")
 	case jNoAccess:

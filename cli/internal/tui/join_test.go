@@ -131,7 +131,7 @@ func TestJoinCancelChangesNothing(t *testing.T) {
 func TestJoinAPi(t *testing.T) {
 	h, started, _ := joinHarness(t)
 	h.press("n")
-	if !strings.Contains(h.screen(t), "For a Raspberry Pi 4, type pi") {
+	if !strings.Contains(h.screen(t), "For a Raspberry Pi, type") {
 		t.Fatal(h.screen(t))
 	}
 	h.press("p", "i", "enter")
@@ -155,5 +155,17 @@ func TestJoinAPi(t *testing.T) {
 	got := (*started)[0]
 	if got.Board != "raspberry-pi-4" || got.Target != "" || got.Disk != "" || got.Name != "kitchen" || got.Kind != "server" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestJoinAPi3(t *testing.T) {
+	h, started, _ := joinHarness(t)
+	h.press("n", "p", "i", "3", "enter")
+	if !strings.Contains(h.screen(t), "Raspberry Pi 3") {
+		t.Fatal(h.screen(t))
+	}
+	h.press("o", "l", "d", "enter", "enter", "enter", "o", "l", "d", "enter")
+	if len(*started) != 1 || (*started)[0].Board != "raspberry-pi-3" {
+		t.Fatalf("%+v", *started)
 	}
 }

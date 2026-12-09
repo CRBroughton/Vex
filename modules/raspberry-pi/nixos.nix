@@ -1,4 +1,4 @@
-# A Raspberry Pi 4, booted from an SD card (or USB drive) with U-Boot and
+# A Raspberry Pi 3 or 4, booted from an SD card (or USB drive) with U-Boot and
 # extlinux, as nixpkgs' sd-image-aarch64 does, without the installer
 # profile. vex builds the card image: system.build.sdImage. The first boot
 # grows the root partition to the whole card.
@@ -20,9 +20,12 @@ in
     enable = lib.mkEnableOption "a Raspberry Pi: its boot from an SD card, firmware, and the SD card image vex makes";
 
     board = lib.mkOption {
-      type = lib.types.enum [ "4" ];
+      type = lib.types.enum [
+        "3"
+        "4"
+      ];
       default = "4";
-      description = "Which Raspberry Pi: 4 (the Pi 4 Model B, Pi 400 and Compute Module 4).";
+      description = "Which Raspberry Pi: 3 (3 B, 3 B+, Zero 2 W) or 4 (4 B, 400, Compute Module 4). The card image boots either; the board says which this one is.";
     };
   };
 
@@ -48,7 +51,16 @@ in
       compressImage = false;
       populateFirmwareCommands =
         let
+          # One card boots a Pi 3 or a Pi 4: the firmware reads its section.
           configTxt = pkgs.writeText "config.txt" ''
+            [pi3]
+            kernel=u-boot-rpi3.bin
+            # Otherwise the serial output is garbled.
+            core_freq=250
+
+            [pi02]
+            kernel=u-boot-rpi3.bin
+
             [pi4]
             kernel=u-boot-rpi4.bin
             enable_gic=1
@@ -69,6 +81,8 @@ in
         ''
           (cd ${fw} && cp bootcode.bin fixup*.dat start*.elf $NIX_BUILD_TOP/firmware/)
           cp ${configTxt} firmware/config.txt
+          cp ${pkgs.ubootRaspberryPi3_64bit}/u-boot.bin firmware/u-boot-rpi3.bin
+          cp ${fw}/bcm2710-rpi-3-b.dtb ${fw}/bcm2710-rpi-3-b-plus.dtb ${fw}/bcm2710-rpi-cm3.dtb ${fw}/bcm2710-rpi-zero-2-w.dtb firmware/
           cp ${pkgs.ubootRaspberryPi4_64bit}/u-boot.bin firmware/u-boot-rpi4.bin
           cp ${pkgs.raspberrypi-armstubs}/armstub8-gic.bin firmware/armstub8-gic.bin
           cp ${fw}/bcm2711-rpi-4-b.dtb ${fw}/bcm2711-rpi-400.dtb ${fw}/bcm2711-rpi-cm4.dtb ${fw}/bcm2711-rpi-cm4s.dtb firmware/

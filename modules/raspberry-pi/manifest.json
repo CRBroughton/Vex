@@ -1,6 +1,6 @@
 {
   "name": "raspberry-pi",
-  "description": "Raspberry Pi 4: boot from an SD card, firmware, and the card image vex makes",
+  "description": "Raspberry Pi 3 or 4: boot from an SD card, firmware, and the card image vex makes",
   "platforms": [
     "aarch64-linux"
   ],
@@ -18,8 +18,9 @@
     "properties": {
       "board": {
         "default": "4",
-        "description": "Which Raspberry Pi: 4 (the Pi 4 Model B, Pi 400 and Compute Module 4).",
+        "description": "Which Raspberry Pi: 3 (3 B, 3 B+, Zero 2 W) or 4 (4 B, 400, Compute Module 4). The card image boots either; the board says which this one is.",
         "enum": [
+          "3",
           "4"
         ]
       },
