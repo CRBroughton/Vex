@@ -1,0 +1,8 @@
+{
+  "name": "vex",
+  "description": "Run a Vex fleet with Claude: list the modules your machines can have, and set them up step by step.",
+  "version": "0.1.0",
+  "author": {
+    "name": "CRBroughton"
+  }
+}

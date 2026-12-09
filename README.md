@@ -590,6 +590,19 @@ Heavier modules — the `vex.ai` assistant, the `vex.media` media server, and th
 
 ---
 
+### With Claude
+
+The `vex` Claude Code plugin knows the modules. Ask it what your machines
+can have, and it walks you through setting one up, secrets and your other
+devices included. It has guides for the calendar so far.
+
+```
+/plugin install vex --marketplace CRBroughton/vex
+```
+
+Then, in your fleet repo: "what modules can pi-local have?", or "set up
+the calendar on pi-local".
+
 ## Templates
 
 Vex ships ready-made [devenv](https://devenv.sh)-based project templates, independent of the OS/home-manager side — use them for a project's dev environment regardless of whether that project has anything to do with Vex.
