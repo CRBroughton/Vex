@@ -128,9 +128,9 @@ in
 
       systems = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [ pkgs.stdenv.hostPlatform.system ];
-        defaultText = lib.literalExpression "[ pkgs.stdenv.hostPlatform.system ]";
-        description = "Systems this server builds for. Hosts of other systems are skipped.";
+        default = [ pkgs.stdenv.hostPlatform.system ] ++ config.boot.binfmt.emulatedSystems;
+        defaultText = lib.literalExpression "[ pkgs.stdenv.hostPlatform.system ] ++ config.boot.binfmt.emulatedSystems";
+        description = "Systems this server builds for: its own, and those it emulates (a Raspberry Pi's aarch64-linux, under QEMU). Hosts of other systems are skipped.";
       };
 
       keep = lib.mkOption {

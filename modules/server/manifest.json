@@ -79,12 +79,12 @@
             "description": "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
           },
           "systems": {
-            "description": "Systems this server builds for. Hosts of other systems are skipped.",
+            "description": "Systems this server builds for: its own, and those it emulates (a Raspberry Pi's aarch64-linux, under QEMU). Hosts of other systems are skipped.",
             "items": {
               "type": "string"
             },
             "type": "array",
-            "x-nix-default": "[ pkgs.stdenv.hostPlatform.system ]"
+            "x-nix-default": "[ pkgs.stdenv.hostPlatform.system ] ++ config.boot.binfmt.emulatedSystems"
           }
         },
         "required": [
