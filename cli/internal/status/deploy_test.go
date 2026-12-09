@@ -198,6 +198,9 @@ func TestDeployerRetiresComin(t *testing.T) {
 	if m.cominActive || m.started() != 1 {
 		t.Fatalf("comin not stopped, or nothing deployed: %v", m.calls)
 	}
+	if !strings.Contains(strings.Join(m.calls, "\n"), "systemctl reset-failed comin.service") {
+		t.Fatalf("comin left failed: %v", m.calls)
+	}
 }
 
 func TestDeployerRefusesAnotherMachinesSystem(t *testing.T) {

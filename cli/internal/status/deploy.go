@@ -180,6 +180,8 @@ func (d *Deployer) retireComin() bool {
 	if _, err := d.run("systemctl", "stop", "comin.service"); err != nil {
 		return false
 	}
+	// comin exits on SIGTERM as killed: not a failure here.
+	_, _ = d.run("systemctl", "reset-failed", "comin.service")
 	d.retired = true
 	return true
 }
