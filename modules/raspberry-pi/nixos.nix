@@ -46,9 +46,40 @@ in
       "console=tty0"
     ];
 
+    # The root partition grows to fill the card once, on the first boot or
+    # the first deploy after this. nixpkgs' own (expandOnBoot) reads the
+    # partition number from lsblk's MAJ:MIN, which util-linux 2.42 pads
+    # with spaces ("2  "): sfdisk refuses it and the card stays at 5 GB.
+    systemd.services.vex-grow-root = {
+      description = "Grow the root partition and file system to fill the card";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "local-fs.target" ];
+      unitConfig.ConditionPathExists = "!/var/lib/vex-grow-root/done";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        StateDirectory = "vex-grow-root";
+      };
+      path = [
+        pkgs.util-linux
+        pkgs.parted
+        pkgs.e2fsprogs
+      ];
+      script = ''
+        root=$(findmnt -n -o SOURCE /)
+        disk=$(lsblk -dnpo PKNAME "$root" | tr -d '[:space:]')
+        part=$(lsblk -dnpo PARTN "$root" | tr -d '[:space:]')
+        echo ",+," | sfdisk -N"$part" --no-reread "$disk"
+        partprobe "$disk"
+        resize2fs "$root"
+        touch /var/lib/vex-grow-root/done
+      '';
+    };
+
     sdImage = {
       # The image is compressed after vex puts the host key in it.
       compressImage = false;
+      expandOnBoot = false;
       populateFirmwareCommands =
         let
           # One card boots a Pi 3 or a Pi 4: the firmware reads its section.

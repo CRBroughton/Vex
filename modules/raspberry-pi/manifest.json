@@ -10,7 +10,8 @@
     "boot.loader.generic-extlinux-compatible",
     "boot.loader.grub.enable",
     "boot.consoleLogLevel",
-    "boot.kernelParams"
+    "boot.kernelParams",
+    "systemd.services.vex-grow-root"
   ],
   "contributes": [],
   "options": {
