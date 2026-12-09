@@ -27,6 +27,8 @@ import (
 type Stored struct {
 	Report     *status.Report `json:"report"`
 	ReceivedAt time.Time      `json:"receivedAt"`
+	// From is the address the report came from: where the machine is.
+	From string `json:"from,omitempty"`
 }
 
 // Event is one line of the activity feed.

@@ -290,6 +290,11 @@ Tailscale device is removed too.
 To rejoin a wiped machine under the same name, add it again. vex offers to
 replace the old one, in one commit.
 
+Without a Tailscale OAuth client, vex can't remove the old Tailscale
+device, and it tells you to. Delete it in the Tailscale admin console
+(Machines) before the machine comes back. While the old device holds the
+name, the machine joins as `<name>-1`, and the fleet can't reach it by name.
+
 ## 10. Move the server
 
 Join the new machine first, and wait until it reports. Then:
@@ -310,6 +315,8 @@ server.
 Things to know:
 - `box` must be able to build every machine. An x86_64 machine builds ARM
   under emulation; an ARM machine can't build x86_64.
+- The name `box` must lead, from the server, to the machine its reports
+  come from. vex refuses the move if an old Tailscale device holds the name.
 - Held machines (`hold`, `rollback`) block the move. Release them first.
 - A machine that is off for more than a day misses the move. The old server
   stops waiting for it. Join it again afterwards.

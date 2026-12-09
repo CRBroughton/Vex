@@ -42,6 +42,15 @@ type ui struct {
 	// stateFile gets the steps as JSON on every change, for the
 	// dashboard to show a join the hub runs (vex join --state-file).
 	stateFile string
+	// warnings print under the steps when they finish: things to do by hand.
+	warnings []string
+}
+
+// warn keeps something the person must do by hand, for the end.
+func (u *ui) warn(text string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.warnings = append(u.warnings, text)
 }
 
 var stateNames = [...]string{"pending", "active", "done", "skipped", "failed"}
@@ -457,6 +466,10 @@ func (u *ui) finish(err error) {
 	u.tail = ""
 	u.save(true, err)
 	u.redraw()
+	for _, w := range u.warnings {
+		fmt.Fprint(u.out, "\n"+box("⚠  Do this by hand", wrap(w, 70), cAmber))
+	}
+	u.warnings = nil
 	if u.log == nil {
 		return
 	}
@@ -482,4 +495,24 @@ func (u *ui) elapsed() string { return clock(time.Since(u.begun)) }
 func fail(out io.Writer, what string, err error) {
 	msg := lipgloss.NewStyle().Width(64).Render(err.Error())
 	fmt.Fprint(out, "\n"+box("✘ "+what, append(append([]string{""}, strings.Split(msg, "\n")...), ""), cRed))
+}
+
+// wrap breaks text into lines of at most width runes, at spaces.
+func wrap(text string, width int) []string {
+	var lines []string
+	line := ""
+	for _, w := range strings.Fields(text) {
+		if line != "" && len([]rune(line))+1+len([]rune(w)) > width {
+			lines = append(lines, line)
+			line = ""
+		}
+		if line != "" {
+			line += " "
+		}
+		line += w
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }

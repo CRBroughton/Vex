@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -38,6 +39,9 @@ type Hub struct {
 	// added when there are no shared secrets.
 	Identity []byte
 	HTTP     *http.Client // for the Tailscale API; nil: a default client
+	// LookupHost finds a machine's addresses by name, as agents will;
+	// nil: the system's resolver.
+	LookupHost func(name string) ([]string, error)
 	Log      *log.Logger
 	Now      func() time.Time // for tests
 	Name     string           // this machine's name in the fleet; empty: its host name
@@ -85,7 +89,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "reading body", http.StatusBadRequest)
 			return
 		}
-		code, err := h.Accept(body, r.Header.Get("X-Vex-Signature"))
+		from, _, _ := net.SplitHostPort(r.RemoteAddr)
+		code, err := h.Accept(body, r.Header.Get("X-Vex-Signature"), from)
 		if err != nil {
 			h.Log.Printf("refused a report from %s: %v", r.RemoteAddr, err)
 			http.Error(w, err.Error(), code)
@@ -108,9 +113,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Accept checks and stores one signed report. It returns an HTTP status
-// for the reporter with any error.
-func (h *Hub) Accept(body []byte, signature string) (int, error) {
+// Accept checks and stores one signed report, sent from the address from.
+// It returns an HTTP status for the reporter with any error.
+func (h *Hub) Accept(body []byte, signature, from string) (int, error) {
 	var rep status.Report
 	if err := json.Unmarshal(body, &rep); err != nil {
 		return http.StatusBadRequest, fmt.Errorf("not a report: %w", err)
@@ -140,7 +145,7 @@ func (h *Hub) Accept(body []byte, signature string) (int, error) {
 	if err := h.Store.appendEvents(append(reportEvents(prev, &rep, now), h.rebootedEvents(&rep, prev)...)); err != nil {
 		return http.StatusInternalServerError, err
 	}
-	if err := h.Store.saveReport(&Stored{Report: &rep, ReceivedAt: now}); err != nil {
+	if err := h.Store.saveReport(&Stored{Report: &rep, ReceivedAt: now, From: from}); err != nil {
 		return http.StatusInternalServerError, err
 	}
 	return http.StatusNoContent, nil

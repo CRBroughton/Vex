@@ -11,6 +11,7 @@ package hub
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -99,8 +100,15 @@ func (h *Hub) moveServer(to string) (string, []string, error) {
 	if _, err := os.Stat(filepath.Join(dir, "hosts", to, "host-key.pub")); err != nil {
 		return fail("%s has no hosts/%s/host-key.pub", to, to)
 	}
-	if h.Store.Reports()[to] == nil {
+	st := h.Store.Reports()[to]
+	if st == nil {
 		return fail("%s has never reported: join it, and move once it reports", to)
+	}
+	// Every machine will find the hub by this name: it must lead to the
+	// machine whose reports come in, not to a device left behind on the
+	// tailnet (when one holds the name, the new machine is <name>-1).
+	if err := h.reachable(to, st.From); err != nil {
+		return fail("%v", err)
 	}
 	if pins, err := os.ReadFile(filepath.Join(dir, "pins.json")); err == nil && strings.TrimSpace(string(pins)) != "{}" {
 		return fail("machines are held (pins.json): release them first, or they stay with %s", from)
@@ -302,4 +310,29 @@ func (h *Hub) moveWait(self string, d BuilderDeploy) string {
 		return ""
 	}
 	return "waiting for " + strings.Join(waiting, ", ") + " to take the server move"
+}
+
+// reachable checks that name resolves, here, to from: the address the
+// machine's reports come from.
+func (h *Hub) reachable(name, from string) error {
+	if from == "" {
+		return fmt.Errorf("%s has not reported since the hub learnt where reports come from: move after its next report (within a minute)", name)
+	}
+	lookup := h.LookupHost
+	if lookup == nil {
+		lookup = net.LookupHost
+	}
+	addrs, err := lookup(name)
+	if err != nil || len(addrs) == 0 {
+		return fmt.Errorf("the name %s does not resolve on the server (%v): machines would not find their new hub", name, err)
+	}
+	want := net.ParseIP(from)
+	for _, a := range addrs {
+		if ip := net.ParseIP(a); ip != nil && ip.Equal(want) {
+			return nil
+		}
+	}
+	return fmt.Errorf("the name %s leads to %s, but %s reports from %s: another device holds the name "+
+		"(an old Tailscale device? delete it in the Tailscale admin console, and rename the machine to %s), "+
+		"and machines would report to it", name, strings.Join(addrs, ", "), name, from, name)
 }

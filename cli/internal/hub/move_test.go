@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,11 +57,29 @@ func TestMoveServer(t *testing.T) {
 	report := func(host, commit, st string) {
 		t.Helper()
 		rep := &status.Report{Host: host, Time: now, Comin: &status.Comin{Deployment: status.Deployment{Commit: commit, Status: st}}}
-		if err := mf.h.Store.saveReport(&Stored{Report: rep, ReceivedAt: now}); err != nil {
+		if err := mf.h.Store.saveReport(&Stored{Report: rep, ReceivedAt: now, From: "100.64.0." + fmt.Sprint(len(host))}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	report("box", "", "")
+	report("box", "", "") // from 100.64.0.3
+
+	// The name box must lead to box: here a device left on the tailnet
+	// holds it, and box joined as box-1.
+	names := map[string][]string{"box": {"100.64.0.99"}}
+	mf.h.LookupHost = func(n string) ([]string, error) {
+		if a, ok := names[n]; ok {
+			return a, nil
+		}
+		return nil, fmt.Errorf("no such host %s", n)
+	}
+	if r := move("box"); !r.UserError || !strings.Contains(r.Error, "another device holds the name") {
+		t.Fatalf("moving to a name held by another device: %+v", r)
+	}
+	delete(names, "box")
+	if r := move("box"); !r.UserError || !strings.Contains(r.Error, "does not resolve") {
+		t.Fatalf("moving to a name that does not resolve: %+v", r)
+	}
+	names["box"] = []string{"fd7a::1", "100.64.0.3"}
 
 	resp := move("box")
 	if resp.Error != "" {
@@ -153,6 +172,7 @@ func TestMoveServer(t *testing.T) {
 	git(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "hold")
 	git(t, clone, "push", "-q", "origin", "main")
 	report("server", "", "")
+	names["server"] = []string{"100.64.0.6"}
 	if r := move("server"); !r.UserError || !strings.Contains(r.Error, "held") {
 		t.Errorf("moving with a held machine: %+v", r)
 	}

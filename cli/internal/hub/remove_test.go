@@ -36,6 +36,9 @@ func TestRemoveMachine(t *testing.T) {
 			t.Errorf("%s is still there", p)
 		}
 	}
+	if !strings.Contains(resp.Message, "Delete it in the Tailscale admin console") {
+		t.Errorf("message: %q", resp.Message)
+	}
 	if msg := git(t, clone, "log", "-1", "--format=%s %an"); msg != "🔥 chore: remove machine gf-laptop craig" {
 		t.Fatalf("commit: %q", msg)
 	}
@@ -76,6 +79,10 @@ func TestReplaceMachine(t *testing.T) {
 	second, err := SendMachine(mf.socket, req)
 	if err != nil || second.Error != "" {
 		t.Fatalf("%v %s", err, second.Error)
+	}
+	// No OAuth client: the old Tailscale device stays, holding the name.
+	if !strings.Contains(second.Warning, "laptop-1") || first.Warning != "" {
+		t.Errorf("warning: %q (first %q)", second.Warning, first.Warning)
 	}
 	if second.HostKeyPub == first.HostKeyPub {
 		t.Fatal("the replacement kept the old host key")

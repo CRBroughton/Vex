@@ -62,6 +62,9 @@ type MachineResponse struct {
 	HostKey      []byte `json:"hostKey,omitempty"`      // secrets/hosts/<name>.age: for admins
 	HostKeyPlain []byte `json:"hostKeyPlain,omitempty"` // when PlainKey was asked
 	Tailscale    string `json:"tailscale,omitempty"`
+	// Warning: something the admin must do by hand (an old Tailscale
+	// device to delete); vex join shows it at the end.
+	Warning string `json:"warning,omitempty"`
 	Repo         string `json:"repo,omitempty"`
 	// The server's store over SSH, for the install (vex.server.cache.sshKeys):
 	// its name, host key, and addresses a machine off the tailnet can reach.
@@ -96,10 +99,10 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 		return MachineResponse{}, err
 	}
 	var removed []string
-	replaced := ""
+	var replaced device
 	msg := fmt.Sprintf("✨ feat: add machine %s", req.Name)
 	if _, err := os.Stat(filepath.Join(h.Repo.Dir, "hosts", req.Name)); err == nil && req.Replace {
-		var ts string
+		var ts device
 		removed, ts, err = h.removeMachine(req.Name, true)
 		if err != nil {
 			h.discard(removed)
@@ -113,9 +116,10 @@ func (h *Hub) AddMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 		h.discard(written)
 		return MachineResponse{}, err
 	}
-	if replaced != "" {
-		resp.Tailscale += "; " + replaced
+	if replaced.text != "" {
+		resp.Tailscale += "; " + replaced.text
 	}
+	resp.Warning = replaced.Warning(req.Name)
 	rev, err := h.Repo.Commit(msg, req.Author, written...)
 	if err == nil {
 		err = h.Repo.Push()
@@ -171,20 +175,24 @@ func (h *Hub) RemoveMachine(req RemoveRequest) (EditResponse, error) {
 	}
 	name, _, _ := strings.Cut(req.Author, " <")
 	text := fmt.Sprintf("%s: removed machine %s (%.7s)", name, req.Name, rev)
-	if ts != "" {
-		text += "; " + ts
+	if ts.text != "" {
+		text += "; " + ts.text
 	}
 	_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: req.Name, Level: "info", Text: text}})
-	return EditResponse{Rev: rev, Message: ts}, nil
+	msg := ts.text
+	if w := ts.Warning(req.Name); w != "" {
+		msg = strings.TrimPrefix(msg+"\n"+w, "\n")
+	}
+	return EditResponse{Rev: rev, Message: msg}, nil
 }
 
 // removeMachine deletes a machine's files in the clone and returns the
 // paths changed, for one commit. keepAccess leaves fleet.json alone: the
 // machine is being replaced by one of the same name.
-func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tailscale string, err error) {
+func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tailscale device, err error) {
 	dir := h.Repo.Dir
-	fail := func(format string, args ...any) ([]string, string, error) {
-		return changed, "", fleet.UserError{Err: fmt.Errorf(format, args...)}
+	fail := func(format string, args ...any) ([]string, device, error) {
+		return changed, device{}, fleet.UserError{Err: fmt.Errorf(format, args...)}
 	}
 	if err := onboard.CheckName(name); err != nil {
 		return fail("%v", err)
@@ -195,7 +203,7 @@ func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tai
 	}
 	f, err := fleet.Load(dir)
 	if err != nil {
-		return nil, "", err
+		return nil, device{}, err
 	}
 	if h := f.Hosts[name]; h != nil && h.Doc != nil && h.Doc.Object("modules") != nil && h.Doc.Object("modules").Has("server") {
 		return fail("%s is the fleet server; it cannot be removed this way", name)
@@ -209,7 +217,7 @@ func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tai
 	if pub, err := os.ReadFile(filepath.Join(dir, hostDir, "host-key.pub")); err == nil {
 		r, err := onboard.ReadRecipients(dir)
 		if err != nil {
-			return nil, "", err
+			return nil, device{}, err
 		}
 		for _, s := range r.For(strings.TrimSpace(string(pub))) {
 			if s != "hosts/"+name+".age" && s != "hosts/"+name+"-tailscale.age" {
@@ -218,7 +226,7 @@ func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tai
 		}
 	}
 	if len(shared) > 0 && h.Identity == nil {
-		return nil, "", errors.New("the hub has no host key to re-encrypt secrets with (vex hub --host-key)")
+		return nil, device{}, errors.New("the hub has no host key to re-encrypt secrets with (vex hub --host-key)")
 	}
 
 	for _, p := range []string{hostDir, "secrets/hosts/" + name + ".age", "secrets/hosts/" + name + "-tailscale.age"} {
@@ -226,16 +234,16 @@ func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tai
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
-			return changed, "", err
+			return changed, device{}, err
 		}
 		changed = append(changed, p)
 	}
 	if !keepAccess {
 		if fj, ok, err := dropHost(dir, name); err != nil {
-			return changed, "", fmt.Errorf("fleet.json: %w", err)
+			return changed, device{}, fmt.Errorf("fleet.json: %w", err)
 		} else if ok {
 			if err := writeRepoFile(dir, "fleet.json", fj); err != nil {
-				return changed, "", err
+				return changed, device{}, err
 			}
 			changed = append(changed, "fleet.json")
 		}
@@ -243,41 +251,63 @@ func (h *Hub) removeMachine(name string, keepAccess bool) (changed []string, tai
 	if len(shared) > 0 {
 		r, err := onboard.ReadRecipients(dir)
 		if err != nil {
-			return changed, "", err
+			return changed, device{}, err
 		}
 		done, err := onboard.Rekey(dir, r, h.Identity, shared)
 		changed = append(changed, done...)
 		if err != nil {
-			return changed, "", err
+			return changed, device{}, err
 		}
 	}
 	_ = os.Remove(filepath.Join(h.Store.reports(), name+".json"))
 	return changed, h.dropDevice(name), nil
 }
 
+// device is what became of a removed machine's Tailscale device: text for
+// the feed, and stale when it may still be on the tailnet, holding the
+// machine's name.
+type device struct {
+	text  string
+	stale bool
+}
+
+// Warning is what to tell the admin about a device left behind: while it
+// holds the name, the machine comes back as <name>-1 and the fleet,
+// which finds machines by name, cannot reach it.
+func (d device) Warning(name string) string {
+	if !d.stale {
+		return ""
+	}
+	return fmt.Sprintf("%s's old Tailscale device may still hold the name %s. Delete it in the Tailscale admin console "+
+		"(Machines) now: while it is there the machine joins as %s-1, and the fleet cannot reach it by name. "+
+		"(Give the fleet a Tailscale OAuth client and vex removes it for you.)", name, name, name)
+}
+
 // dropDevice removes the machine's Tailscale device, with the fleet's
 // OAuth client. It never fails the removal: it says what happened.
-func (h *Hub) dropDevice(name string) string {
-	enc, err := os.ReadFile(filepath.Join(h.Repo.Dir, "secrets", "tailscale-oauth.age"))
+func (h *Hub) dropDevice(name string) device {
+	dir := filepath.Join(h.Repo.Dir, "secrets")
+	enc, err := os.ReadFile(filepath.Join(dir, "tailscale-oauth.age"))
 	if err != nil || h.Identity == nil {
-		return ""
+		_, shared := os.Stat(filepath.Join(dir, "tailscale-key.age"))
+		return device{stale: shared == nil} // on Tailscale, with no way to remove it
 	}
 	plain, err := onboard.Decrypt(enc, h.Identity)
 	if err != nil {
-		return "Tailscale device not removed: " + err.Error()
+		return device{"Tailscale device not removed: " + err.Error(), true}
 	}
 	oc, err := onboard.ParseOAuthClient(string(plain))
 	if err != nil {
-		return "Tailscale device not removed: " + err.Error()
+		return device{"Tailscale device not removed: " + err.Error(), true}
 	}
 	n, err := onboard.DeleteDevices(h.HTTP, oc, name)
 	switch {
 	case err != nil:
-		return "Tailscale device not removed (the OAuth client needs the devices:core scope): " + err.Error()
+		return device{"Tailscale device not removed (the OAuth client needs the devices:core scope): " + err.Error(), true}
 	case n == 0:
-		return "no Tailscale device named " + name
+		return device{text: "no Tailscale device named " + name}
 	}
-	return fmt.Sprintf("removed %d Tailscale device(s) named %s", n, name)
+	return device{text: fmt.Sprintf("removed %d Tailscale device(s) named %s", n, name)}
 }
 
 // dropHost takes a machine out of every person's hosts in fleet.json.

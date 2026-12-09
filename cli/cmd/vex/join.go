@@ -540,6 +540,9 @@ func (j joiner) requestMachine(req hub.MachineRequest) (hub.MachineResponse, []b
 		j.ui.drop("trust") // the server trusts the new key already
 	}
 	j.ui.done("add", "Added to fleet", fmt.Sprintf("%.7s", resp.Rev))
+	if resp.Warning != "" {
+		j.ui.warn(resp.Warning)
+	}
 
 	hostKey := resp.HostKeyPlain
 	if j.local == "" {
