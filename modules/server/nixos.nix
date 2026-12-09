@@ -178,6 +178,13 @@ in
         description = "Port the hub receives machine reports on.";
       };
 
+      builderStatus = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = if builderCfg.enable then "/var/lib/vex-builder/status.json" else null;
+        defaultText = lib.literalExpression ''if config.vex.server.builder.enable then "/var/lib/vex-builder/status.json" else null'';
+        description = "The builder's status file: what it is building, and the systems agents that deploy themselves are told to run.";
+      };
+
       allowedInterfaces = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = cfg.cache.allowedInterfaces;
@@ -404,7 +411,7 @@ in
                 "--listen=[::]:${toString cfg.hub.port}"
                 "--socket=/run/vex/hub.sock"
               ]
-              ++ lib.optional builderCfg.enable "--builder-status=/var/lib/vex-builder/status.json"
+              ++ lib.optional (cfg.hub.builderStatus != null) "--builder-status=${cfg.hub.builderStatus}"
               ++ lib.optional (cfg.hub.sshDeployKeyFile != null) "--ssh-key=%d/deploy-key"
               ++ lib.optional (cfg.hub.hostKeyFile != null) "--host-key=%d/host-key"
             );

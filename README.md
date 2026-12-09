@@ -252,7 +252,7 @@ To take a machine out of the fleet, `ssh vex@<server> machine remove <name>` (ad
 
 Give `vex setup` a Tailscale OAuth client (Auth Keys and Devices Core write scopes, `tag:fleet`). Every machine then gets its own single-use, pre-approved key, minted by the server when it is added; no reusable key is kept. A reusable auth key works too.
 
-One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`, built on [comin](https://github.com/nlewo/comin)). The agent pulls the repo and switches to its own configuration, fetching from the cache instead of building. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
+One machine is the **fleet server** (`vex.server`). On every push it builds every machine and serves the results from a signed binary cache. Every machine, the server included, runs the **agent** (`vex.agent`). The server tells it which system it built for it; the agent fetches that from the cache and switches to it, with nothing evaluated or built on the machine. Machines reach each other over Tailscale (`vex.tailscale`). Rollback is `git revert` and push.
 
 Day-2 operations, on the selected machine in the dashboard or as `ssh vex@<server> <command>`:
 - **Hold** (`H`, `hold <host>`): the machine stays at the commit it runs while the fleet moves on, until released (`H` again, `release <host>`). Held machines say so in their status, and in the commit list.
@@ -261,7 +261,7 @@ Day-2 operations, on the selected machine in the dashboard or as `ssh vex@<serve
 - **Errors** (`E`): everything that went wrong on the machine, in full: the deploy, evaluation or build error, failed units, and the server's build log.
 - **Revert** (`c`, then `R` on a commit; `revert <commit>`, admins): a new commit undoing an older one, for the whole fleet.
 
-Holds and rollbacks are `pins.json` in the fleet repo, changed by commits as you. The builder builds a held machine at its pinned commit. comin only accepts a branch that moves forward, so to go back, the builder publishes a new commit on `built/<host>` with the old commit's files. The dashboard shows that commit as the one it copies.
+Holds and rollbacks are `pins.json` in the fleet repo, changed by commits as you. The builder builds a held machine at its pinned commit, and the agent deploys that system.
 
 Fleet updates (`u` in the dashboard, or `ssh vex@<server> updates`): the server checks for newer flake inputs on a schedule and keeps what it finds until you apply it.
 - **When:** never (only when asked), every day, every week on a day, or every month on a date (1 to 28), at a time in 30-minute steps, in the server's time zone. The default is every Sunday at 03:00.
@@ -277,7 +277,7 @@ Settings are `updates.json` in the fleet repo, changed by commits as you (`updat
 Health, reboots and remote actions, on the selected machine in the dashboard or as `ssh vex@<server> …`:
 - **Health:** each machine reports its disks, memory, load, system generations and kernel (running, and after a reboot), shown in its Status tab. A machine gets a warning (▲, its first warning as its summary) when a disk or memory is over a limit, it keeps too many generations, it is behind for days, or it has not reported for a while: an hour for servers, three days for laptops and desktops (the laptop or desktop module), which sleep and travel. `W` sets the limits (`health`, `health set disk=85 server=120`), as `health.json` in the fleet repo.
 - **Reboots:** a machine whose kernel, modules or initrd changed says `needs a reboot: kernel 6.12.9 → 6.12.10`. `B` reboots it (`action <host> reboot`); the feed says when it is back, and with which kernel. Rebooting the server the dashboard runs on asks for its name.
-- **Actions** (`A`, `action <host> …`): reboot, restart one of its services (picked from those it reports, failed first), clean up the Nix store keeping N system generations, or deploy now (comin fetches straight away). Anyone who may change a machine may act on it.
+- **Actions** (`A`, `action <host> …`): reboot, restart one of its services (picked from those it reports, failed first), clean up the Nix store keeping N system generations, or deploy now (the newest build, straight away, even one that failed before). Anyone who may change a machine may act on it.
 
 Actions are pulled, not pushed: the hub keeps a queue per machine, and answers the machine's next report (within a minute) with what to run, signed with its SSH host key. The agent runs only actions signed by the hub's key (`vex.agent.hubKeys`, which a fleet sets from the hub server's `host-key.pub`), only these four kinds with checked arguments, and each only once, then reports the result. A machine asleep runs its actions when it wakes. Nothing on the server can log in to a machine.
 

@@ -1,13 +1,14 @@
 {
   "name": "agent",
-  "description": "Fleet agent: pull-based deploys from the fleet repo via comin",
+  "description": "Fleet agent: deploys what the fleet server built (itself, or via comin) and reports to the hub",
   "platforms": [
     "linux"
   ],
   "optional": true,
   "owns": [
     "services.comin",
-    "systemd.services.vex-report"
+    "systemd.services.vex-report",
+    "systemd.services.comin"
   ],
   "contributes": [
     "nix"
@@ -92,9 +93,17 @@
         },
         "type": "object"
       },
+      "deployer": {
+        "description": "What deploys this machine. `vex`: the agent itself. The hub names\nthe system the fleet server built for this machine, signed; the\nagent fetches it from the server's cache and switches to it, with\nnothing evaluated here (a small machine such as a Raspberry Pi could\nnot). Needs `hubUrl`, the hub's keys and `waitForBuild`.\n`comin`: comin follows the fleet repo, evaluates this machine's\nconfiguration and deploys it.",
+        "enum": [
+          "vex",
+          "comin"
+        ],
+        "x-nix-default": "if waitForBuild && hubUrl != null && (hubKeys or hubKeysFile set) then \"vex\" else \"comin\""
+      },
       "enable": {
         "default": false,
-        "description": "Whether to enable the Vex fleet agent (pull-based deploys from the fleet repo, via comin).",
+        "description": "Whether to enable the Vex fleet agent (pull-based deploys of what the fleet server built).",
         "type": "boolean"
       },
       "hubKeys": {

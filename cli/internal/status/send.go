@@ -32,7 +32,9 @@ type Reporter struct {
 	StateFile string
 	// Exec runs an action; nil: Execute.
 	Exec func(Action) (output string, then func(), err error)
-	acts actions
+	// Deployer deploys what the hub names; nil: comin deploys.
+	Deployer *Deployer
+	acts     actions
 }
 
 func (r *Reporter) client() *http.Client {
@@ -94,7 +96,7 @@ func fingerprint(rep *Report) string {
 func (r *Reporter) Run(ctx context.Context) {
 	collect := r.Collect
 	if collect == nil {
-		collect = Collect
+		collect = func(host string) *Report { return CollectWith(host, r.Deployer) }
 	}
 	var lastSent time.Time
 	lastPrint, lastErr := "", ""

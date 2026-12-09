@@ -43,6 +43,17 @@ type Builder struct {
 	CheckedAt time.Time              `json:"checkedAt"`
 	Run       BuilderRun             `json:"run"`
 	Hosts     map[string]BuilderHost `json:"hosts"`
+	// Deploy is, per host, the newest system the builder published: what
+	// an agent that deploys itself is told to run.
+	Deploy map[string]BuilderDeploy `json:"deploy,omitempty"`
+}
+
+// BuilderDeploy is a published system: the commit, and its store path.
+type BuilderDeploy struct {
+	Rev     string    `json:"rev"`
+	Message string    `json:"message"`
+	Out     string    `json:"out"`
+	At      time.Time `json:"at"`
 }
 
 // BuilderRun is the builder's latest run.

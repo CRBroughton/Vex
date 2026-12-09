@@ -9,10 +9,30 @@ let
   cfg = config.vex.agent;
   vex = pkgs.callPackage ../../cli/default.nix { };
   cacheSet = cfg.cache.url != null;
+  hasHubKeys = cfg.hubKeys != [ ] || cfg.hubKeysFile != null;
+  vexDeploys = cfg.deployer == "vex";
 in
 {
   options.vex.agent = {
-    enable = lib.mkEnableOption "the Vex fleet agent (pull-based deploys from the fleet repo, via comin)";
+    enable = lib.mkEnableOption "the Vex fleet agent (pull-based deploys of what the fleet server built)";
+
+    deployer = lib.mkOption {
+      type = lib.types.enum [
+        "vex"
+        "comin"
+      ];
+      default = if cfg.waitForBuild && cfg.hubUrl != null && hasHubKeys then "vex" else "comin";
+      defaultText = lib.literalExpression ''if waitForBuild && hubUrl != null && (hubKeys or hubKeysFile set) then "vex" else "comin"'';
+      description = ''
+        What deploys this machine. `vex`: the agent itself. The hub names
+        the system the fleet server built for this machine, signed; the
+        agent fetches it from the server's cache and switches to it, with
+        nothing evaluated here (a small machine such as a Raspberry Pi could
+        not). Needs `hubUrl`, the hub's keys and `waitForBuild`.
+        `comin`: comin follows the fleet repo, evaluates this machine's
+        configuration and deploys it.
+      '';
+    };
 
     repo = lib.mkOption {
       type = lib.types.str;
@@ -138,9 +158,27 @@ in
         assertion = (cfg.cache.url == null) == (cfg.cache.publicKey == null);
         message = "vex.agent.cache.url and vex.agent.cache.publicKey must be set together.";
       }
+      {
+        assertion = !vexDeploys || (cfg.hubUrl != null && hasHubKeys && cfg.waitForBuild);
+        message = "vex.agent.deployer = \"vex\" deploys what the fleet server built and the hub names: it needs vex.agent.hubUrl, vex.agent.hubKeys (or hubKeysFile) and vex.agent.waitForBuild.";
+      }
     ];
 
-    services.comin = {
+    # A machine that deployed with comin before: the switch to the vex
+    # deployer is comin's last deploy. comin's unit stays, doing nothing
+    # (and not restarted by the switch), so that switch does not stop
+    # comin, and the switch with it, half way; the agent stops comin when
+    # it is done.
+    systemd.services.comin = lib.mkIf vexDeploys {
+      description = "comin (replaced by the vex agent's own deploys)";
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.coreutils}/bin/true";
+      };
+    };
+
+    services.comin = lib.mkIf (!vexDeploys) {
       enable = true;
       remotes = [
         {
@@ -172,10 +210,10 @@ in
       ];
       wants = [ "network-online.target" ];
       path = [
-        config.services.comin.package
         config.systemd.package
-        config.nix.package # actions: clean up the Nix store
-      ];
+        config.nix.package # actions: clean up the Nix store; the vex deployer
+      ]
+      ++ lib.optional (!vexDeploys) config.services.comin.package;
       serviceConfig = {
         ExecStart = lib.concatStringsSep " " (
           [
@@ -184,6 +222,10 @@ in
             "--hub=${toString cfg.hubUrl}"
             "--host=${config.networking.hostName}"
             "--state=/var/lib/vex-agent/last-action"
+          ]
+          ++ lib.optionals vexDeploys [
+            "--deployer=vex"
+            "--operation=${cfg.operation}"
           ]
           ++ lib.optional (cfg.hubKeysFile != null) "--hub-keys=${cfg.hubKeysFile}"
           ++ lib.optional (

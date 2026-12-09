@@ -27,9 +27,9 @@ day. For the Nix side (modules, `vex.json`, writing your own Nix), see the
   from the dashboard or by hand, is a commit to it.
 - **The builder** builds every machine on each push and publishes each build
   to a `built/<machine>` branch.
-- **The agent** ([comin](https://github.com/nlewo/comin)) on each machine
-  follows its own `built/<machine>` branch. It deploys a commit once its
-  build is in the cache, so machines fetch instead of compiling.
+- **The agent** on each machine is told by the server which system was
+  built for it. It fetches that from the cache and switches to it, so
+  machines never evaluate or compile their configuration.
 - **Machines report to the server** whenever something changes, and every
   30 seconds otherwise. A report covers
   what the machine runs, its deploys, failed services and health (disk,

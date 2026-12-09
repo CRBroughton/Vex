@@ -165,6 +165,18 @@
             "type": "string",
             "x-nix-default": "config.vex.server.builder.branch"
           },
+          "builderStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The builder's status file: what it is building, and the systems agents that deploy themselves are told to run.",
+            "x-nix-default": "if config.vex.server.builder.enable then \"/var/lib/vex-builder/status.json\" else null"
+          },
           "enable": {
             "description": "Whether to run the fleet hub: machines with `vex.agent.hubUrl`\nreport their state to it, and `ssh vex@<server>` shows the whole\nfleet and edits it (see `vex.server.ssh`). It also writes edits to\nthe fleet repo, with the builder's deploy key.",
             "type": "boolean",

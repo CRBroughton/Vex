@@ -325,6 +325,8 @@ func (v *View) derive(h *Host) {
 		h.State, h.Summary = Busy, "evaluating "+Short(c.Generation.Commit)
 	case c != nil && c.Generation.BuildStatus == "building":
 		h.State, h.Summary = Busy, "building "+Short(c.Generation.Commit)
+	case c != nil && c.Generation.BuildStatus == "downloading":
+		h.State, h.Summary = Busy, "downloading "+Short(c.Generation.Commit)
 	case c != nil && c.Deployment.Status == "failed" && c.Deployment.Commit == c.Generation.Commit:
 		h.State, h.Summary = Failed, fmt.Sprintf("deploy of %s failed: %s", Short(c.Deployment.Commit), firstLine(c.Deployment.Error))
 	case c != nil && c.Generation.EvalStatus == "failed":

@@ -69,6 +69,9 @@ type ActionReply struct {
 	Host    string    `json:"host"`
 	Time    time.Time `json:"time"`
 	Actions []Action  `json:"actions"`
+	// Deploy is the system the machine should run, to an agent that
+	// deploys itself (Report.Deployer "vex"); nil: none built yet.
+	Deploy *Target `json:"deploy,omitempty"`
 }
 
 // ActionResult is what came of an action.
@@ -162,6 +165,11 @@ func (r *Reporter) handleReply(body []byte, sig string) error {
 	if d := time.Since(reply.Time); d > MaxActionAge || d < -MaxActionAge {
 		return errors.New("the hub's actions are too old (a replay, or clock skew): ignored")
 	}
+	if reply.Deploy != nil && r.Deployer != nil {
+		if err := r.Deployer.Want(*reply.Deploy); err != nil {
+			r.logf("deploying %s: %v", short(reply.Deploy.Commit), err)
+		}
+	}
 	r.acts.mu.Lock()
 	defer r.acts.mu.Unlock()
 	if r.acts.busy || len(reply.Actions) == 0 {
@@ -197,7 +205,12 @@ func (r *Reporter) runActions(list []Action) {
 		r.setLastAction(a.ID)
 		exec := r.Exec
 		if exec == nil {
-			exec = func(a Action) (string, func(), error) { return Execute(a, run) }
+			exec = func(a Action) (string, func(), error) {
+				if a.Kind == "deploy" && r.Deployer != nil {
+					return "deploying the newest build", nil, r.Deployer.Force()
+				}
+				return Execute(a, run)
+			}
 		}
 		r.logf("action %d from %s: %s", a.ID, a.By, a.Describe())
 		out, then, err := exec(a)

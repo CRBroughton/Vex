@@ -2,7 +2,7 @@
 # state to the server (vex.server.hub), signed with its SSH host key; the
 # hub trusts it because hosts/<name>/host-key.pub is in the fleet repo,
 # records it and turns changes into the activity feed. A machine cannot
-# report as another.
+# report as another. The agent deploys the system the hub names.
 #
 #   nix build .#checks.x86_64-linux.fleet-hub -L
 { pkgs, self }:
@@ -19,6 +19,14 @@ let
     { environment.systemPackages = [ pkgs.age ]; }
   ];
   vex = self.packages.${pkgs.stdenv.hostPlatform.system}.vex;
+
+  # Stands in for the client's system as the builder would publish it: its
+  # switch only says it ran.
+  fakeSystem = pkgs.runCommand "nixos-system-client-test" { } ''
+    mkdir -p $out/bin
+    printf '#!${pkgs.runtimeShell}\necho "$1" > /root/switched\n' > $out/bin/switch-to-configuration
+    chmod +x $out/bin/switch-to-configuration
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "vex-fleet-hub";
@@ -41,6 +49,8 @@ pkgs.testers.runNixOSTest {
           };
           hub = {
             enable = true;
+            # No builder in the test: the test writes what it would.
+            builderStatus = "/var/lib/vex-test/status.json";
             # A local bare repo stands in for GitHub (created by the test).
             repo = "file:///srv/fleet.git";
             allowedInterfaces = [ "eth1" ];
@@ -65,12 +75,14 @@ pkgs.testers.runNixOSTest {
       imports = vexCore ++ [ self.nixosModules.agent ];
       vex.agent = {
         enable = true;
-        # Never reachable: comin runs, fails to fetch, and says so.
+        # Never fetched: the agent deploys what the hub names.
         repo = "https://example.invalid/fleet.git";
+        waitForBuild = true;
         hubUrl = "http://server:5001";
         # The server's host key is made at boot: the test writes it here.
         hubKeysFile = "/etc/vex/hub-keys";
       };
+      system.extraDependencies = [ fakeSystem ];
       services.openssh.enable = true; # generates the host key reports are signed with
       environment.systemPackages = [
         vex
@@ -124,11 +136,12 @@ pkgs.testers.runNixOSTest {
             "jq -e '.report.host == \"client\" and .report.system != \"\"' /var/lib/vex/reports/client.json",
             "grep -q 'client.*reporting for the first time' /var/lib/vex/events.jsonl",
         )
-        # comin runs and reports, or says why it cannot be read.
+        # The agent deploys the client itself (no comin).
         server.wait_until_succeeds(
-            "jq -e '.report.comin != null or .report.cominError != \"\"' /var/lib/vex/reports/client.json",
+            "jq -e '.report.deployer == \"vex\" and .report.comin != null' /var/lib/vex/reports/client.json",
             timeout=60,
         )
+        client.fail("systemctl is-active comin.service")
 
     with subtest("a failed unit shows up in the activity feed"):
         client.succeed("systemd-run --unit=vex-boom false || true")
@@ -228,6 +241,22 @@ pkgs.testers.runNixOSTest {
         assert "may not" in out, out
         out = client.succeed(f"{ssh} -i /root/ada vex@server action client restart 'x;reboot' 2>&1 || true")
         assert "not a service" in out, out
+
+    with subtest("the agent deploys the system the hub names, signed"):
+        # What the builder writes once it has built and published the client.
+        rev = server.succeed("git -c safe.directory='*' -C /srv/fleet.git rev-parse main").strip()
+        status = json.dumps({"deploy": {"client": {"rev": rev, "message": "test system", "out": "${fakeSystem}"}}})
+        server.succeed("mkdir -p /var/lib/vex-test", f"echo '{status}' > /var/lib/vex-test/status.json")
+        client.wait_until_succeeds("grep -qx switch /root/switched", timeout=120)
+        client.succeed("test \"$(readlink -f /nix/var/nix/profiles/system)\" = ${fakeSystem}")
+        server.wait_until_succeeds(f"grep -q 'client.*deployed {rev[:7]} (test system)' /var/lib/vex/events.jsonl", timeout=60)
+        server.succeed(f"jq -e '.report.history[0].commit == \"{rev}\" and .report.history[0].status == \"done\"' /var/lib/vex/reports/client.json")
+        out = client.succeed(f"{ssh} -i /root/ada vex@server log client")
+        assert "switch-to-configuration switch" in out or "deployed" in out, out
+        # Done once: the next reports deploy nothing again.
+        client.succeed("rm /root/switched")
+        client.sleep(40)
+        client.fail("test -e /root/switched")
 
     with subtest("fleet updates: settings are a commit; only admins change them"):
         out = client.succeed(f"{ssh} -i /root/ada vex@server updates")

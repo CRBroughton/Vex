@@ -4,6 +4,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -174,5 +177,57 @@ func TestExecuteGC(t *testing.T) {
 	}
 	if _, _, err := status.Execute(status.Action{Kind: "gc", Keep: 0}, run); err == nil {
 		t.Fatal("keep 0")
+	}
+}
+
+func TestDeployReply(t *testing.T) {
+	f := newFixture(t)
+	f.clock = time.Now().UTC().Truncate(time.Second)
+	pi := newKey(t, f.hub.Repo.Dir, "pi")
+	identity, hubPub := serverIdentity(t)
+	f.hub.Identity = identity
+	f.hub.BuilderStatus = filepath.Join(t.TempDir(), "status.json")
+	out := "/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-pi-25.05"
+	rev := "2222222222222222222222222222222222222222"
+	if err := os.WriteFile(f.hub.BuilderStatus, []byte(`{"deploy": {"pi": {"rev": "`+rev+`", "message": "add syncthing", "out": "`+out+`"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var started []string
+	run := func(name string, args ...string) ([]byte, error) {
+		if name == "systemd-run" {
+			started = append(started, strings.Join(args, " "))
+			return nil, nil
+		}
+		return nil, errors.New("inactive") // no deploy unit, no comin
+	}
+	d := &status.Deployer{Host: "pi", Operation: "switch", StateFile: filepath.Join(t.TempDir(), "deploy.json"),
+		Exe: "vex", Run: run, Running: func() string { return "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-pi-25.05" }}
+	reporter := &status.Reporter{Host: "pi", URL: f.url, Signer: pi, HubKeys: [][]byte{hubPub}, Deployer: d}
+	send := func(deployer string) {
+		t.Helper()
+		f.clock = f.clock.Add(time.Second)
+		if err := reporter.Send(&status.Report{Host: "pi", Time: f.clock, Deployer: deployer}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A machine comin deploys is told nothing.
+	send("")
+	if len(started) != 0 {
+		t.Fatalf("deployed: %v", started)
+	}
+	send("vex")
+	if len(started) != 1 || !strings.Contains(started[0], "--out="+out) || !strings.Contains(started[0], "--commit="+rev) {
+		t.Fatalf("started: %v", started)
+	}
+
+	// Signed by another key: ignored.
+	_, other := serverIdentity(t)
+	reporter.HubKeys = [][]byte{other}
+	started = nil
+	send("vex")
+	if len(started) != 0 {
+		t.Fatalf("deployed on an unsigned word: %v", started)
 	}
 }

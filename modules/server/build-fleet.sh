@@ -27,7 +27,9 @@
 # commit's files: comin deploys exactly that commit's system.
 #
 # Writes VEX_STATE_DIR/status.json for the fleet hub: the newest commit, the
-# run in progress and each host's last result (with its log tail on failure).
+# run in progress, each host's last result (with its log tail on failure)
+# and, under deploy, each host's newest published system: its commit and
+# store path, which the hub tells agents that deploy themselves to run.
 
 # jq programs are single-quoted on purpose.
 # shellcheck disable=SC2016
@@ -72,6 +74,14 @@ host_status() {
   status_update --arg h "$1" --arg r "$2" --arg rev "${target:-$rev}" --arg c "${published:-}" \
     --arg at "$(now)" --argjson log "$log" \
     '.hosts[$h] = {rev: $rev, result: $r, at: $at, log: $log} + (if $c != "" then {commit: $c} else {} end)'
+}
+
+# deployable HOST OUT: at the host's commit ($target), the system agents
+# that deploy themselves run.
+deployable() {
+  status_update --arg h "$1" --arg rev "$target" --arg out "$2" --arg at "$(now)" \
+    --arg m "$(git -C "$repo" log -1 --format=%s "$target")" \
+    '.deploy[$h] = {rev: $rev, message: $m, out: $out, at: $at}'
 }
 
 # publish HOST COMMIT: moves built/HOST forward to COMMIT's files and prints
@@ -289,6 +299,7 @@ for host in "${hosts[@]}"; do
       if published=$(publish "$host" "$target"); then
         echo "vex: published built/$host at $hshort"
         host_status "$host" published
+        deployable "$host" "$(readlink -f "$roots/$host/$stamp")"
       else
         published=
         echo "vex: FAILED to publish built/$host at $hshort" >&2
@@ -296,6 +307,8 @@ for host in "${hosts[@]}"; do
         failed+=("$host")
         unpublished=1
       fi
+    else
+      deployable "$host" "$(readlink -f "$roots/$host/$stamp")"
     fi
     # Oldest first by name (names start with a UTC timestamp); drop all but the newest VEX_KEEP.
     find "$roots/$host" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -r |

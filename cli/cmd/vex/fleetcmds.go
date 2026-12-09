@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -17,7 +18,8 @@ import (
 )
 
 const fleetUsage = `Fleet services (run by the NixOS modules; see modules/README.md):
-  vex report --hub=<url> [--key=<host key>] [--host=<name>] [--hub-keys=<file>] [--state=<file>] [--once]
+  vex report --hub=<url> [--key=<host key>] [--host=<name>] [--hub-keys=<file>] [--state=<file>] [--deployer=vex [--operation=switch|boot]] [--once]
+  vex deploy --host=<name> --out=<store path> --commit=<rev> [--message=<subject>] --operation=switch|boot --state=<file>
   vex hub --state=<dir> --repo=<git url> [--listen=<addr>] [--builder-status=<file>] [--ssh-key=<file>] [--socket=<path>] [--host-key=<file>]`
 
 func flagOr(flags map[string]string, name, def string) string {
@@ -84,8 +86,32 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
+	// --deployer=vex: this agent deploys what the hub names, instead of comin.
+	switch flagOr(flags, "deployer", "comin") {
+	case "comin":
+	case "vex":
+		if len(r.HubKeys) == 0 && flags["hub-keys"] == "" {
+			return fail(fmt.Errorf("--deployer=vex needs --hub-keys: the hub signs what to deploy"))
+		}
+		op := flagOr(flags, "operation", "switch")
+		if op != "switch" && op != "boot" {
+			return fail(fmt.Errorf("--operation is switch or boot, not %q", op))
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		stateDir := "/var/lib/vex-agent"
+		if flags["state"] != "" {
+			stateDir = filepath.Dir(flags["state"])
+		}
+		r.Deployer = &status.Deployer{Host: host, Operation: op, Exe: exe,
+			StateFile: filepath.Join(stateDir, "deploy.json")}
+	default:
+		return fail(fmt.Errorf("--deployer is vex or comin, not %q", flags["deployer"]))
+	}
 	if _, once := flags["once"]; once {
-		if err := r.Send(status.Collect(host)); err != nil {
+		if err := r.Send(status.CollectWith(host, r.Deployer)); err != nil {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "reported %s to %s\n", host, url)
@@ -94,6 +120,24 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := signalContext()
 	defer cancel()
 	r.Run(ctx)
+	return 0
+}
+
+// runDeploy is `vex deploy`, run by the agent in a unit of its own
+// (vex-deploy): fetch the system, make it the system profile, switch.
+func runDeploy(args []string, stdout, stderr io.Writer) int {
+	flags, _ := splitFlags(args)
+	t := status.Target{Commit: flags["commit"], Message: flags["message"], Out: flags["out"]}
+	state := flags["state"]
+	if state == "" || flags["host"] == "" {
+		fmt.Fprintf(stderr, "error: --host and --state are required\n%s\n", fleetUsage)
+		return 1
+	}
+	now := func() time.Time { return time.Now().UTC() }
+	if err := status.RunDeploy(t, flags["host"], flagOr(flags, "operation", "switch"), state, stdout, nil, now); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 	return 0
 }
 

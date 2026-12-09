@@ -84,6 +84,8 @@ func reportEvents(prev *Stored, cur *status.Report, now time.Time) []Event {
 				// With waitForBuild the system comes from the cache; a machine
 				// building more than a few small files means the cache missed.
 				add("info", "building %s", short(g.Commit))
+			case "downloading":
+				add("info", "downloading %s from the server", describe(g.Commit, g.Message))
 			case "failed":
 				add("error", "build of %s failed: %s", short(g.Commit), firstLine(g.BuildError))
 			}

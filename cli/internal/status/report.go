@@ -1,6 +1,6 @@
 // Package status is what fleet machines tell the hub about themselves: a
-// Report, collected from comin, systemd and the journal, signed with the
-// machine's SSH host key.
+// Report, collected from the deployer (vex's own, or comin), systemd and
+// the journal, signed with the machine's SSH host key.
 package status
 
 import (
@@ -19,18 +19,23 @@ import (
 
 // Report is one machine's state at one moment.
 type Report struct {
-	Host        string       `json:"host"`
-	Time        time.Time    `json:"time"`
-	Uptime      int64        `json:"uptime"` // seconds
-	System      string       `json:"system"` // /run/current-system
-	NeedsReboot bool         `json:"needsReboot"`
-	FailedUnits []string     `json:"failedUnits"`
-	Comin       *Comin       `json:"comin"` // nil: comin is not running
-	CominError  string       `json:"cominError,omitempty"`
-	History     []Deployment `json:"history"` // newest first
-	Log         []string     `json:"log"`     // comin's recent journal, oldest first
-	Health      *Health      `json:"health,omitempty"`
-	Units       []Unit       `json:"units,omitempty"` // loaded services
+	Host        string    `json:"host"`
+	Time        time.Time `json:"time"`
+	Uptime      int64     `json:"uptime"` // seconds
+	System      string    `json:"system"` // /run/current-system
+	NeedsReboot bool      `json:"needsReboot"`
+	FailedUnits []string  `json:"failedUnits"`
+	// Deployer is what deploys this machine: "vex" (the agent itself,
+	// told what to run by the hub) or "" (comin).
+	Deployer string `json:"deployer,omitempty"`
+	// Comin is the deployer's view, comin's or vex's in comin's shape;
+	// nil: comin is not running.
+	Comin      *Comin       `json:"comin"`
+	CominError string       `json:"cominError,omitempty"`
+	History    []Deployment `json:"history"` // newest first
+	Log        []string     `json:"log"`     // the deployer's recent journal, oldest first
+	Health     *Health      `json:"health,omitempty"`
+	Units      []Unit       `json:"units,omitempty"` // loaded services
 	// ActionsVerified: the agent checks actions from the hub against its
 	// key (vex.agent.hubKeys), so it may be sent some.
 	ActionsVerified bool `json:"actionsVerified,omitempty"`
@@ -54,7 +59,7 @@ type Generation struct {
 	Message     string    `json:"message"`
 	EvalStatus  string    `json:"evalStatus"` // init, evaluating, evaluated, failed
 	EvalError   string    `json:"evalError,omitempty"`
-	BuildStatus string    `json:"buildStatus"` // init, building, built, failed
+	BuildStatus string    `json:"buildStatus"` // init, building, built, failed; vex: downloading, built
 	BuildError  string    `json:"buildError,omitempty"`
 	StartedAt   time.Time `json:"startedAt"`
 	EndedAt     time.Time `json:"endedAt"`
@@ -77,7 +82,7 @@ type Deployment struct {
 func (r *Report) Busy() bool {
 	c := r.Comin
 	return c != nil && (c.Deploying || c.Generation.EvalStatus == "evaluating" ||
-		c.Generation.BuildStatus == "building")
+		c.Generation.BuildStatus == "building" || c.Generation.BuildStatus == "downloading")
 }
 
 // The parts of `comin status --json` vex reads (comin 0.14).
@@ -204,7 +209,10 @@ func ParseComin(data []byte) (*Comin, []Deployment, bool, error) {
 // Collect gathers this machine's report. Failures to read one source are
 // recorded in the report rather than failing it: a machine whose comin is
 // down is exactly the one the admin needs to see.
-func Collect(host string) *Report {
+func Collect(host string) *Report { return CollectWith(host, nil) }
+
+// CollectWith gathers the report of a machine deployed by d; nil: by comin.
+func CollectWith(host string, d *Deployer) *Report {
 	r := &Report{Host: host, Time: time.Now().UTC(), FailedUnits: []string{}, History: []Deployment{}, Log: []string{}}
 	if data, err := os.ReadFile("/proc/uptime"); err == nil {
 		if f, err := strconv.ParseFloat(strings.Fields(string(data))[0], 64); err == nil {
@@ -213,7 +221,10 @@ func Collect(host string) *Report {
 	}
 	r.System, _ = os.Readlink("/run/current-system")
 
-	if out, err := run("comin", "status", "--json"); err != nil {
+	if d != nil {
+		r.Deployer = "vex"
+		r.Comin, r.History = d.View()
+	} else if out, err := run("comin", "status", "--json"); err != nil {
 		r.CominError = err.Error()
 	} else if c, history, reboot, err := ParseComin(out); err != nil {
 		r.CominError = err.Error()
@@ -229,7 +240,11 @@ func Collect(host string) *Report {
 	}
 	r.Health = CollectHealth()
 	r.NeedsReboot = r.NeedsReboot || NeedsReboot()
-	if out, err := run("journalctl", "-u", "comin", "-n", "60", "-o", "cat", "--no-pager"); err == nil {
+	if d != nil {
+		if out, err := run("journalctl", "-u", DeployUnit, "-n", "60", "-o", "short-iso", "--no-pager"); err == nil {
+			r.Log = ParseDeployLog(out)
+		}
+	} else if out, err := run("journalctl", "-u", "comin", "-n", "60", "-o", "cat", "--no-pager"); err == nil {
 		r.Log = ParseCominLog(out)
 	}
 	return r

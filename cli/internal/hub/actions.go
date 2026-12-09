@@ -143,8 +143,9 @@ func (h *Hub) QueueAction(req ActionRequest) (EditResponse, error) {
 	return EditResponse{Message: msg}, nil
 }
 
-// actionReply is the signed reply to a machine's report, with what it
-// should run; nil: nothing (or this hub cannot sign).
+// actionReply is the signed reply to a machine's report, with the actions
+// it should run and, to an agent that deploys itself, the system it should
+// run; nil: nothing (or this hub cannot sign).
 func (h *Hub) actionReply(rep *status.Report) (body []byte, sig string) {
 	if len(h.Identity) == 0 || !rep.ActionsVerified {
 		return nil, ""
@@ -156,7 +157,15 @@ func (h *Hub) actionReply(rep *status.Report) (body []byte, sig string) {
 			open = append(open, r.Action)
 		}
 	}
-	if len(open) == 0 {
+	var deploy *status.Target
+	if rep.Deployer == "vex" && h.BuilderStatus != "" {
+		if b := ReadBuilder(h.BuilderStatus); b != nil {
+			if d, ok := b.Deploy[rep.Host]; ok && d.Out != "" {
+				deploy = &status.Target{Commit: d.Rev, Message: d.Message, Out: d.Out}
+			}
+		}
+	}
+	if len(open) == 0 && deploy == nil {
 		return nil, ""
 	}
 	signer, err := status.NewSigner(h.Identity)
@@ -164,7 +173,7 @@ func (h *Hub) actionReply(rep *status.Report) (body []byte, sig string) {
 		h.Log.Printf("signing actions: %v", err)
 		return nil, ""
 	}
-	body, _ = json.Marshal(status.ActionReply{Host: rep.Host, Time: h.now().UTC(), Actions: open})
+	body, _ = json.Marshal(status.ActionReply{Host: rep.Host, Time: h.now().UTC(), Actions: open, Deploy: deploy})
 	if sig, err = signer.SignActions(body); err != nil {
 		h.Log.Printf("signing actions: %v", err)
 		return nil, ""
