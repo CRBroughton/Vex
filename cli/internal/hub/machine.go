@@ -65,7 +65,7 @@ type MachineResponse struct {
 	// Warning: something the admin must do by hand (an old Tailscale
 	// device to delete); vex join shows it at the end.
 	Warning string `json:"warning,omitempty"`
-	Repo         string `json:"repo,omitempty"`
+	Repo    string `json:"repo,omitempty"`
 	// The server's store over SSH, for the install (vex.server.cache.sshKeys):
 	// its name, host key, and addresses a machine off the tailnet can reach.
 	Server      string   `json:"server,omitempty"`

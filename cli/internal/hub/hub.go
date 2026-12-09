@@ -42,9 +42,9 @@ type Hub struct {
 	// LookupHost finds a machine's addresses by name, as agents will;
 	// nil: the system's resolver.
 	LookupHost func(name string) ([]string, error)
-	Log      *log.Logger
-	Now      func() time.Time // for tests
-	Name     string           // this machine's name in the fleet; empty: its host name
+	Log        *log.Logger
+	Now        func() time.Time // for tests
+	Name       string           // this machine's name in the fleet; empty: its host name
 	// Exe is the vex binary the dashboard's joins run (vex join on the
 	// server); empty: the dashboard cannot add machines.
 	Exe     string
