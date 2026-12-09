@@ -35,18 +35,13 @@
         "type": "integer"
       },
       "usersFile": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Absolute path to who may sign in: htpasswd lines with bcrypt\npasswords (htpasswd -nB craig), an agenix secret owned by the\nradicale user. Kept out of the Nix store."
+        "description": "Absolute path to who may sign in: htpasswd lines with bcrypt\npasswords (htpasswd -nB craig), in a file the radicale user can\nread: an agenix secret owned by radicale, say. Kept out of the Nix\nstore.",
+        "type": "string"
       }
     },
+    "required": [
+      "usersFile"
+    ],
     "type": "object"
   }
 }

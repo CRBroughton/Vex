@@ -296,6 +296,52 @@ The template's `justfile` still does each step by hand (`new-host`, `probe`, `in
 
 ---
 
+## Vex modules on any NixOS machine
+
+No fleet needed: any NixOS flake can borrow vex's modules, one at a time.
+Nothing else of vex comes with them (no shell, no nix settings, no
+firewall defaults), so you can try one module on the system you already
+have, and switch more over as you go. A machine set up this way can join
+a fleet later with the same `vex.json`.
+
+```bash
+cd /etc/nixos            # wherever your flake is
+vex init                 # writes vex.json, prints the lines below
+```
+
+```nix
+# flake.nix, once
+inputs.vex.url = "github:CRBroughton/vex";
+
+nixosConfigurations.my-machine = nixpkgs.lib.nixosSystem {
+  modules = [
+    ./configuration.nix
+    (inputs.vex.lib.machine ./vex.json)
+  ];
+};
+```
+
+Then work with modules like containers:
+
+```bash
+vex ls -a                                   # every module there is
+vex inspect calendar                        # its options and defaults
+vex add calendar usersFile=/var/lib/radicale/users
+vex set calendar port=5233
+vex ls                                      # what is on: applied or pending
+vex apply --dry                             # build it and show what would change
+vex apply                                   # build, show the change, switch
+vex rm calendar
+```
+
+`vex apply` builds `nixosConfigurations.<hostname>` from the flake that
+holds `vex.json` (`--host=<name>` for another entry), shows the package
+changes against the running system, and switches with sudo. The previous
+system stays in the boot menu.
+
+Outside a fleet, `agent`, `server` and `desktop` aren't available, and
+personal (Home Manager) modules aren't either, yet.
+
 ## Modules
 
 Vex modules live one per directory under [`modules/`](modules/README.md), each with a `manifest.json`. Modules are opt-in unless marked as default.
@@ -575,7 +621,7 @@ Your own calendars and contacts, with Radicale (CalDAV and CardDAV), in place of
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `vex.calendar.enable` | bool | `false` | Radicale. |
-| `vex.calendar.usersFile` | string | `null` | Who may sign in: an agenix secret of htpasswd lines with bcrypt passwords (`htpasswd -nB craig`), owned by `radicale`. |
+| `vex.calendar.usersFile` | string | — (required) | Who may sign in: a file of htpasswd lines with bcrypt passwords (`htpasswd -nB craig`) that the `radicale` user can read, such as an agenix secret. |
 | `vex.calendar.port` | port | `5232` | Calendars are at `http://<host>:5232/`. |
 | `vex.calendar.open` | `"tailnet"` or `"everywhere"` | `"tailnet"` | Who may reach it. It is plain HTTP: on the tailnet that is encrypted by Tailscale; `"everywhere"` sends passwords unencrypted on your network. |
 

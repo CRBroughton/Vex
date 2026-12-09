@@ -47,6 +47,37 @@ Android and iOS all speak it.
    ssh root@<machine> systemctl is-active radicale
    ```
 
+## On a machine outside a fleet
+
+Same module, through `vex.json` (see "No fleet" in SKILL.md). Step 1 as
+above; then:
+
+1. Turn it on and build it, but check first:
+
+   ```bash
+   vex add calendar usersFile=/var/lib/radicale/users
+   vex apply --dry          # tell the user what changes
+   vex apply                # the user runs it: it asks for sudo
+   ```
+
+2. Put the password file in place, readable by radicale only, and
+   restart it (the user runs it; the directory exists once the module is
+   applied):
+
+   ```bash
+   sudo install -o radicale -g radicale -m 400 ~/calendar-users /var/lib/radicale/users
+   sudo systemctl restart radicale
+   rm ~/calendar-users
+   ```
+
+   If their flake already uses agenix or sops-nix, use a secret owned by
+   `radicale` instead, and set `usersFile` to its path.
+
+3. Check it as in step 3 above. Without Tailscale on the machine the
+   default `open = "tailnet"` lets nothing in: ask whether to
+   `vex set calendar open=everywhere`, and say that passwords then cross
+   the local network unencrypted.
+
 ## On the user's devices
 
 - **GNOME** (Calendar and Contacts): Settings → Online Accounts →

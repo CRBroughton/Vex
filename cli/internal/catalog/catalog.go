@@ -19,6 +19,8 @@ type Module struct {
 	Description string
 	Namespaces  []string
 	Platforms   []string
+	Owns        []string // NixOS options it alone may set
+	Contributes []string // shared surfaces it adds to (vex.contrib)
 	Optional    bool
 	Options     *jsonx.Object // JSON Schema of the vex.<namespace> options
 	NixOS       bool          // has nixos.nix or nixos/default.nix
@@ -69,6 +71,8 @@ func loadModule(dir string) (*Module, error) {
 		Description: o.String("description"),
 		Namespaces:  stringList(o, "namespaces"),
 		Platforms:   stringList(o, "platforms"),
+		Owns:        stringList(o, "owns"),
+		Contributes: stringList(o, "contributes"),
 		Options:     o.Object("options"),
 		NixOS:       exists(dir, "nixos"),
 		Home:        exists(dir, "home"),

@@ -8,13 +8,13 @@ in
     enable = lib.mkEnableOption "a calendar and contacts server (Radicale, CalDAV and CardDAV)";
 
     usersFile = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
+      type = lib.types.str;
       example = "/run/agenix/calendar-users";
       description = ''
         Absolute path to who may sign in: htpasswd lines with bcrypt
-        passwords (htpasswd -nB craig), an agenix secret owned by the
-        radicale user. Kept out of the Nix store.
+        passwords (htpasswd -nB craig), in a file the radicale user can
+        read: an agenix secret owned by radicale, say. Kept out of the Nix
+        store.
       '';
     };
 
@@ -39,13 +39,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = cfg.usersFile != null;
-        message = "vex.calendar needs a usersFile: who may sign in.";
-      }
-    ];
-
     services.radicale = {
       enable = true;
       settings = {

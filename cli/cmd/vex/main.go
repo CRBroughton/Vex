@@ -43,9 +43,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runNew(args[1:], stdin, stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "init", "ls", "inspect", "apply", "rm":
+		return runLocal(args[0], args[1:], stdout, stderr)
 	case "add", "remove", "set", "unset":
+		if isLocal(args[1:]) {
+			return runLocal(args[0], args[1:], stdout, stderr)
+		}
 		return runEdit(args[0], args[1:], stdout, stderr)
 	case "list":
+		if isLocal(args[1:]) {
+			return runLocal("ls", args[1:], stdout, stderr)
+		}
 		return runList(args[1:], stdout, stderr)
 	case "report":
 		return runReport(args[1:], stdout, stderr)
@@ -84,6 +92,8 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  vex setup --here                 start a fleet with this machine as its server: a fleet of one")
 	fmt.Fprintln(w, "  vex join <address>               add the machine at <address> to your fleet (vex join --help)")
 	fmt.Fprintln(w, "  vex server move <machine>        make another machine of the fleet its server (vex server --help)")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, localUsage)
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, editUsage)
 	fmt.Fprintln(w, "")

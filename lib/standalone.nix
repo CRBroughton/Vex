@@ -83,6 +83,14 @@ in
   ++ lib.mapAttrsToList entry mods
   ++ [
     {
+      # What this system was built with: vex ls compares it with vex.json
+      # to tell applied modules from pending ones. Left out while nothing
+      # is listed, so an empty vex.json changes nothing.
+      environment.etc."vex/machine.json" = lib.mkIf (mods != { }) {
+        text = builtins.toJSON json;
+      };
+    }
+    {
       # Modules on by default in a fleet (ssh) stay off unless listed.
       config.vex = lib.listToAttrs (
         map

@@ -24,7 +24,7 @@ func splitFlags(args []string) (flags map[string]string, rest []string) {
 	return flags, rest
 }
 
-const editUsage = `Usage:
+const editUsage = `Usage (in a fleet repo):
   vex add <target> <module> [option=value ...]   turn a module on
   vex remove <target> <module>                   turn a module off
   vex set <target> <module>.<option> <value>     set an option (value is JSON or plain text)
