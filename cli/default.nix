@@ -1,5 +1,6 @@
 {
   lib,
+  stdenv,
   buildGoModule,
   git,
   makeWrapper,
@@ -33,6 +34,11 @@ buildGoModule {
 
   # The publish tests drive real git repos.
   nativeCheckInputs = [ git ];
+
+  # Not on aarch64-linux: a fleet server builds its Raspberry Pis under
+  # QEMU, where the tests take most of the build (twenty minutes and more).
+  # The code is the same Go; the tests run on every x86_64 and macOS build.
+  doCheck = !(stdenv.hostPlatform.isLinux && stdenv.hostPlatform.isAarch64);
 
   # vex reads and writes the fleet repo with git, also over ssh vex@server,
   # where the session has a bare PATH. Suffixed: the user's own git wins.
