@@ -567,6 +567,22 @@ Keeps folders in sync between machines. Folders and devices are set up in its we
 | `vex.syncthing.user` | string | `null` | Whose files: it runs as this user, in their home. |
 | `vex.syncthing.open` | `"tailnet"` or `"everywhere"` | `"tailnet"` | Where other devices reach it directly; elsewhere they go through Syncthing's relays. |
 
+### Calendar (`vex.calendar`) — VexOS only
+
+Your own calendars and contacts, with Radicale (CalDAV and CardDAV), in place of Google Calendar. Small enough for a Raspberry Pi.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.calendar.enable` | bool | `false` | Radicale. |
+| `vex.calendar.usersFile` | string | `null` | Who may sign in: an agenix secret of htpasswd lines with bcrypt passwords (`htpasswd -nB craig`), owned by `radicale`. |
+| `vex.calendar.port` | port | `5232` | Calendars are at `http://<host>:5232/`. |
+| `vex.calendar.open` | `"tailnet"` or `"everywhere"` | `"tailnet"` | Who may reach it. It is plain HTTP: on the tailnet that is encrypted by Tailscale; `"everywhere"` sends passwords unencrypted on your network. |
+
+- **GNOME Calendar:** Settings → Online Accounts → *Calendar, Contacts and Files*, server `http://<host>:5232/`, your user and password. The calendars appear in GNOME Calendar and Contacts.
+- **Phones:** DAVx⁵ (Android) or Settings → Calendar → Accounts → CalDAV (iOS), same address.
+- **Moving from Google:** export from Google Calendar (Settings → Import & export → Export: one `.ics` per calendar), then in GNOME Calendar choose the menu → Import, and pick the Radicale calendar.
+- **Back it up:** the data is in `/var/lib/radicale/collections`; add it to `vex.backups.paths`.
+
 ### Optional Modules — opt-in
 
 Heavier modules — the `vex.ai` assistant, the `vex.media` media server, and the fleet `vex.server` and `vex.agent` — are marked optional in their manifests and are not auto-imported. See [`modules/README.md`](modules/README.md) for how modules are laid out, each optional module's options, and how to opt in.

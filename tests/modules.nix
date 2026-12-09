@@ -59,6 +59,10 @@ let
         enable = true;
         user = "demo";
       };
+      calendar = {
+        enable = true;
+        usersFile = "/run/agenix/calendar-users";
+      };
     };
     home-manager.sharedModules = [
       {
@@ -127,6 +131,11 @@ let
       && c.services.syncthing.dataDir == "/home/demo"
       && builtins.elem 22000 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !(builtins.elem 22000 c.networking.firewall.allowedTCPPorts);
+    calendar =
+      c.services.radicale.enable
+      && c.services.radicale.settings.auth.htpasswd_filename == "/run/agenix/calendar-users"
+      && builtins.elem 5232 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
+      && !(builtins.elem 5232 c.networking.firewall.allowedTCPPorts);
   };
 in
 builtins.attrNames (builtins.removeAttrs checks (builtins.filter (n: checks.${n}) (builtins.attrNames checks)))

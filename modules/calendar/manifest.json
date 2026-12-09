@@ -1,0 +1,52 @@
+{
+  "name": "calendar",
+  "description": "Radicale: your own calendars and contacts (CalDAV, CardDAV), for GNOME Calendar and phones",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.radicale"
+  ],
+  "contributes": [
+    "firewall"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable a calendar and contacts server (Radicale, CalDAV and CardDAV).",
+        "type": "boolean"
+      },
+      "open": {
+        "default": "tailnet",
+        "description": "Who may reach it: \"tailnet\" (your devices on Tailscale) or\n\"everywhere\" (the local network too). Plain HTTP: \"everywhere\" sends\npasswords unencrypted on your network.",
+        "enum": [
+          "tailnet",
+          "everywhere"
+        ]
+      },
+      "port": {
+        "default": 5232,
+        "description": "The port it serves on. Calendars are at http://<host>:<port>/.",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "usersFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Absolute path to who may sign in: htpasswd lines with bcrypt\npasswords (htpasswd -nB craig), an agenix secret owned by the\nradicale user. Kept out of the Nix store."
+      }
+    },
+    "type": "object"
+  }
+}
