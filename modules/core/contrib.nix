@@ -3,7 +3,7 @@
 # turns the contributions into real config, so it is always clear which
 # module asked for what.
 #
-#   vex.contrib.unfree.packages        -> nixpkgs.config (when allowAllUnfree is off)
+#   vex.contrib.unfree.packages        -> nixpkgs.config (unfree.nix, when allowAllUnfree is off)
 #   vex.contrib.firewall.{tcp,udp}     -> networking.firewall.allowed{TCP,UDP}Ports
 #   vex.contrib.firewall.interfaces    -> networking.firewall.interfaces.<name>
 #   vex.contrib.nix.substituters       -> nix.settings.substituters
@@ -32,16 +32,6 @@ let
 in
 {
   options.vex = {
-    core.nixpkgs.allowAllUnfree = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Allow every unfree package. When false, only packages listed in
-        `vex.contrib.unfree.packages` are allowed, so each unfree package can
-        be traced to the module that asked for it.
-      '';
-    };
-
     contrib = {
       unfree.packages = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -81,12 +71,6 @@ in
   };
 
   config = {
-    nixpkgs.config =
-      if config.vex.core.nixpkgs.allowAllUnfree then
-        { allowUnfree = true; }
-      else
-        { allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) contrib.unfree.packages; };
-
     networking.firewall = {
       allowedTCPPorts = contrib.firewall.tcp;
       allowedUDPPorts = contrib.firewall.udp;

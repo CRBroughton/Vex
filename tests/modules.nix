@@ -19,7 +19,35 @@ let
       ];
     };
   host = hostWith settings;
-  gnome = (hostWith { vex.desktop = { enable = true; environment = "gnome"; }; }).config;
+
+  # A plain NixOS machine, not made by mkHost, and a vex.json for it.
+  plain =
+    extra:
+    vex.inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        {
+          boot.loader.grub.device = "nodev";
+          fileSystems."/" = {
+            device = "/dev/sda1";
+            fsType = "ext4";
+          };
+          system.stateVersion = "25.05";
+        }
+      ]
+      ++ extra;
+    };
+  machine =
+    modules: vex.lib.machine (builtins.toFile "vex.json" (builtins.toJSON { inherit modules; }));
+  drv = s: s.config.system.build.toplevel.drvPath;
+  refused = modules: !(builtins.tryEval (drv (plain [ (machine modules) ]))).success;
+  gnome =
+    (hostWith {
+      vex.desktop = {
+        enable = true;
+        environment = "gnome";
+      };
+    }).config;
 
   settings = {
     vex = {
@@ -78,10 +106,12 @@ let
   checks = {
     # batch 1
     ssh-keys-only =
-      c.services.openssh.enable && !c.services.openssh.settings.PasswordAuthentication
+      c.services.openssh.enable
+      && !c.services.openssh.settings.PasswordAuthentication
       && c.services.openssh.settings.PermitRootLogin == "prohibit-password";
     firewall-on =
-      c.networking.firewall.enable && !(builtins.elem "tailscale0" c.networking.firewall.trustedInterfaces);
+      c.networking.firewall.enable
+      && !(builtins.elem "tailscale0" c.networking.firewall.trustedInterfaces);
     firewall-ports = builtins.elem 8080 c.networking.firewall.allowedTCPPorts;
     firewall-tailnet-ports =
       builtins.elem 9100 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
@@ -110,37 +140,49 @@ let
 
     # batch 2
     desktop-plasma =
-      c.services.desktopManager.plasma6.enable && c.services.displayManager.sddm.enable
-      && !c.programs.niri.enable && !c.services.greetd.enable;
+      c.services.desktopManager.plasma6.enable
+      && c.services.displayManager.sddm.enable
+      && !c.programs.niri.enable
+      && !c.services.greetd.enable;
     desktop-plasma-home-has-no-niri = !c.home-manager.users.demo.vex.desktop.niri.enable;
     desktop-gnome =
-      gnome.services.desktopManager.gnome.enable && gnome.services.displayManager.gdm.enable
+      gnome.services.desktopManager.gnome.enable
+      && gnome.services.displayManager.gdm.enable
       && !gnome.programs.niri.enable;
     laptop-tlp =
-      c.services.tlp.enable && !c.services.power-profiles-daemon.enable
-      && c.services.logind.settings.Login.HandleLidSwitch == "lock" && c.hardware.bluetooth.enable;
+      c.services.tlp.enable
+      && !c.services.power-profiles-daemon.enable
+      && c.services.logind.settings.Login.HandleLidSwitch == "lock"
+      && c.hardware.bluetooth.enable;
     printing =
-      c.services.printing.enable && c.services.avahi.nssmdns4
+      c.services.printing.enable
+      && c.services.avahi.nssmdns4
       && builtins.any (d: (d.pname or "") == "brlaser") c.services.printing.drivers;
     containers-docker =
-      c.virtualisation.docker.enable && !c.virtualisation.podman.enable
+      c.virtualisation.docker.enable
+      && !c.virtualisation.podman.enable
       && builtins.elem "demo" c.users.groups.docker.members;
     browser-chromium =
       let
         hm = c.home-manager.users.demo;
       in
-      hm.programs.chromium.enable && !hm.programs.firefox.enable
+      hm.programs.chromium.enable
+      && !hm.programs.firefox.enable
       && hm.xdg.mimeApps.defaultApplications."x-scheme-handler/https" == [ "chromium-browser.desktop" ];
 
     # batch 3
     gaming =
-      c.programs.steam.enable && c.programs.gamemode.enable && c.programs.gamescope.enable
+      c.programs.steam.enable
+      && c.programs.gamemode.enable
+      && c.programs.gamescope.enable
       && builtins.elem "steam" c.vex.contrib.unfree.packages;
     virtualisation =
-      c.virtualisation.libvirtd.enable && c.programs.virt-manager.enable
+      c.virtualisation.libvirtd.enable
+      && c.programs.virt-manager.enable
       && builtins.elem "demo" c.users.groups.libvirtd.members;
     syncthing =
-      c.services.syncthing.enable && c.services.syncthing.user == "demo"
+      c.services.syncthing.enable
+      && c.services.syncthing.user == "demo"
       && c.services.syncthing.dataDir == "/home/demo"
       && builtins.elem 22000 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !(builtins.elem 22000 c.networking.firewall.allowedTCPPorts);
@@ -149,6 +191,21 @@ let
       && c.services.radicale.settings.auth.htpasswd_filename == "/run/agenix/calendar-users"
       && builtins.elem 5232 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !(builtins.elem 5232 c.networking.firewall.allowedTCPPorts);
+
+    # vex.lib.machine: vex modules on a machine outside a fleet.
+    standalone-empty-changes-nothing = drv (plain [ ]) == drv (plain [ (machine { }) ]);
+    standalone-calendar =
+      let
+        s = (plain [ (machine { calendar.usersFile = "/etc/radicale/users"; }) ]).config;
+      in
+      s.services.radicale.enable
+      && builtins.elem 5232 s.networking.firewall.interfaces.tailscale0.allowedTCPPorts
+      && !s.services.openssh.enable
+      && !(s.nixpkgs.config ? allowUnfree);
+    standalone-refuses-fleet-modules =
+      refused { agent = { }; } && refused { desktop = { }; } && refused { nope = { }; };
   };
 in
-builtins.attrNames (builtins.removeAttrs checks (builtins.filter (n: checks.${n}) (builtins.attrNames checks)))
+builtins.attrNames (
+  builtins.removeAttrs checks (builtins.filter (n: checks.${n}) (builtins.attrNames checks))
+)

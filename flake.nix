@@ -79,7 +79,16 @@
       }
     )
     // {
-      inherit lib osLib;
+      inherit osLib;
+
+      # lib.machine ./vex.json: vex modules on any NixOS machine, no fleet
+      # needed (lib/standalone.nix).
+      lib = lib // {
+        machine = import ./lib/standalone.nix {
+          inherit (inputs.nixpkgs) lib;
+          vexFlake = self;
+        };
+      };
 
       # Opt-in NixOS modules. Kept out of mkHost's auto-imports so hosts that
       # don't use them never fetch or evaluate their upstream inputs.
