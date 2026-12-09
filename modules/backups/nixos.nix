@@ -31,6 +31,18 @@ in
       description = "Absolute path to a file of KEY=value lines restic reads, e.g. AWS_ACCESS_KEY_ID for s3.";
     };
 
+    rcloneConfigFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/agenix/rclone-config";
+      description = ''
+        Absolute path to an rclone config (an agenix secret), for a
+        repository of rclone:<remote>:<path>: Google Drive, Dropbox,
+        OneDrive and the other places rclone reaches. Make it with
+        rclone config on your own computer.
+      '';
+    };
+
     paths = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ "/home" ];
@@ -80,6 +92,10 @@ in
         assertion = cfg.repository != null && cfg.passwordFile != null;
         message = "vex.backups needs a repository and a passwordFile.";
       }
+      {
+        assertion = lib.hasPrefix "rclone:" (toString cfg.repository) -> cfg.rcloneConfigFile != null;
+        message = "vex.backups: an rclone: repository needs an rcloneConfigFile.";
+      }
     ];
 
     services.restic.backups.vex = {
@@ -90,6 +106,7 @@ in
         paths
         exclude
         ;
+      rcloneConfigFile = lib.mkIf (cfg.rcloneConfigFile != null) cfg.rcloneConfigFile;
       initialize = true;
       timerConfig = {
         OnCalendar = cfg.schedule;

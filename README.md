@@ -493,9 +493,10 @@ Closed unless opened: modules open what they need, and these options open the re
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `vex.backups.enable` | bool | `false` | Back up on a schedule. |
-| `vex.backups.repository` | string | `null` | Where, as restic names it: a path, `sftp:host:/path`, `s3:…`, `b2:…`, `rest:…`. One per machine. |
+| `vex.backups.repository` | string | `null` | Where, as restic names it: a path, `sftp:host:/path`, `s3:…`, `b2:…`, `rest:…`, `rclone:<remote>:<path>`. One per machine. |
 | `vex.backups.passwordFile` | string | `null` | The repository's password (an agenix secret). |
 | `vex.backups.environmentFile` | string | `null` | `KEY=value` lines for restic, e.g. S3 credentials. |
+| `vex.backups.rcloneConfigFile` | string | `null` | An rclone config (an agenix secret) for an `rclone:` repository: Google Drive, Dropbox, OneDrive and more. Make it with `rclone config` on your computer. |
 | `vex.backups.paths` | list | `["/home"]` | What to back up. |
 | `vex.backups.exclude` | list | caches, Trash, `node_modules`, `target` | What to leave out. |
 | `vex.backups.schedule` | string | `"daily"` | systemd `OnCalendar`; a missed run happens at next boot. |

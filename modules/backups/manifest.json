@@ -88,6 +88,18 @@
         },
         "type": "array"
       },
+      "rcloneConfigFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Absolute path to an rclone config (an agenix secret), for a\nrepository of rclone:<remote>:<path>: Google Drive, Dropbox,\nOneDrive and the other places rclone reaches. Make it with\nrclone config on your own computer."
+      },
       "repository": {
         "anyOf": [
           {

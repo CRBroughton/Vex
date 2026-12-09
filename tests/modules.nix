@@ -94,6 +94,19 @@ let
       && b.passwordFile == "/run/agenix/restic-password"
       && b.timerConfig.OnCalendar == "daily"
       && builtins.elem "--keep-daily 7" b.pruneOpts;
+    backups-rclone =
+      let
+        b =
+          (hostWith {
+            vex.backups = {
+              enable = true;
+              repository = "rclone:gdrive:vex/server";
+              passwordFile = "/run/agenix/restic-password";
+              rcloneConfigFile = "/run/agenix/rclone-config";
+            };
+          }).config.systemd.services.restic-backups-vex.environment;
+      in
+      b.RCLONE_CONFIG == "/run/agenix/rclone-config";
 
     # batch 2
     desktop-plasma =
