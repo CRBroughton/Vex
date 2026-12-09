@@ -48,8 +48,11 @@ type Hub struct {
 
 	mu      sync.Mutex
 	builder *Builder
-	joinMu  sync.Mutex
-	joins   map[string]bool // names being joined now
+	// moveWaiting: why this hub's machine is not yet deploying the commit
+	// that moves the server away from it (for the feed, said once).
+	moveWaiting string
+	joinMu      sync.Mutex
+	joins       map[string]bool // names being joined now
 }
 
 // hostName is the machine the hub runs on.

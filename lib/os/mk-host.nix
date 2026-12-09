@@ -25,6 +25,7 @@ let
   };
 
   hostDir = hostsDir + "/${hostname}";
+  secretsDir = builtins.dirOf hostsDir + "/secrets";
 
   fleetHostKeys = lib.concatMap (
     name:
@@ -92,6 +93,16 @@ let
       # SSH, which is how vex join installs from the cache before the tailnet.
       ++ lib.optional ((host.modules or { }) ? server) {
         vex.server.cache.sshKeys = lib.mkDefault fleetHostKeys;
+        # The server's own secrets go with the server role, so moving it
+        # (vex server move) needs no hand-written Nix.
+        age.secrets = lib.listToAttrs (
+          map (s: lib.nameValuePair s { file = lib.mkDefault (secretsDir + "/${s}.age"); }) (
+            builtins.filter (s: builtins.pathExists (secretsDir + "/${s}.age")) [
+              "cache-key"
+              "builder-key"
+            ]
+          )
+        );
         # It builds every machine: ARM ones (a Raspberry Pi) under QEMU,
         # from before the first one is added (vex join builds its image).
         boot.binfmt.emulatedSystems = lib.mkIf (system' == "x86_64-linux") (

@@ -75,6 +75,20 @@ It prints a Tailscale policy to paste into the Tailscale admin console. Then:
 
 Setup remembers the server, so later commands don't need it again.
 
+### Only one machine?
+
+```bash
+vex setup --here
+```
+
+Run on a NixOS machine (your laptop, say), this makes it the fleet server
+and its only machine. Nothing is wiped: it keeps its disks, and switches to
+the fleet's config with `sudo nixos-rebuild switch`. Type the machine's name
+to confirm. There is no Tailscale unless you pass a key (`--no-tailscale` skips it for a
+remote server too), so other machines you join must reach it by name on
+your network. When you get a real server later, join it and move the
+server role to it (section 10).
+
 ## 2. Open the dashboard
 
 ```bash
@@ -276,6 +290,31 @@ Tailscale device is removed too.
 To rejoin a wiped machine under the same name, add it again. vex offers to
 replace the old one, in one commit.
 
+## 10. Move the server
+
+Join the new machine first, and wait until it reports. Then:
+
+```bash
+vex server move box        # or: ssh vex@server server move box (admins)
+```
+
+One commit moves the `server` module to `box`, points every machine's
+agent at `box` for reports and its cache, and re-encrypts the server's
+secrets (cache key, builder key) so `box` can read them and the old server
+can't. The old server builds that commit for every machine. Each machine
+deploys it and then reports to `box`. The old server deploys it last, once
+the others have it, because until then they still fetch from its cache.
+After that, `box` builds and serves everything. vex saves `vex@box` as your
+server.
+
+Things to know:
+- `box` must be able to build every machine. An x86_64 machine builds ARM
+  under emulation; an ARM machine can't build x86_64.
+- Held machines (`hold`, `rollback`) block the move. Release them first.
+- A machine that is off for more than a day misses the move. The old server
+  stops waiting for it. Join it again afterwards.
+- The activity feed and history stay on the old server.
+
 ## Command reference
 
 Run as `ssh vex@<server> <command>`. With no command, the dashboard opens.
@@ -300,6 +339,7 @@ Run as `ssh vex@<server> <command>`. With no command, the dashboard opens.
 | `install-key` | the key a new machine lets in, for the server to install it |
 | `image <machine>` | a Raspberry Pi's SD card image |
 | `machine remove <name>` | (admins) take a machine out |
+| `server move <machine>` | (admins) make another machine the fleet server |
 
 A `<target>` is a machine name, or `user:<name>` for a user's defaults.
 
@@ -308,7 +348,8 @@ A `<target>` is a machine name, or `user:<name>` for a user's defaults.
 - **The fleet repo must be public.** The agent pulls it over HTTPS without
   credentials. `vex setup --private` makes a private repo, but machines
   can't pull it yet.
-- **Tailscale only.** The server and machines find each other on a tailnet.
+- **Tailscale, or one network.** The server and machines find each other
+  by name: on a tailnet, or (with `--no-tailscale`) on your own network.
 - **One server** does the building, caching and hosting. ARM machines (Pis)
   build under emulation on it, which is slow.
 - **Raspberry Pis need Ethernet** for their first boot; Wi-Fi isn't set up.

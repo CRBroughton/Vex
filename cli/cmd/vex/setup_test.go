@@ -26,6 +26,7 @@ type fakeSetup struct {
 	exists  bool // gh repo view finds the repo
 	deploy  string
 	created string
+	hostKey string // what --here put in /etc/ssh
 }
 
 func (f *fakeSetup) Run(stdin []byte, name string, args ...string) ([]byte, error) {
@@ -63,8 +64,16 @@ func (f *fakeSetup) Run(stdin []byte, name string, args ...string) ([]byte, erro
 		return nil, nil
 	case name == "ssh" && strings.HasSuffix(cmd, "bash -s"):
 		return []byte("boot=bios\narch=x86_64\ncpus=2\nmemory=4\ndisk=/dev/vda 85899345920\nos=Debian 12\niface=eth0\ngateway=203.0.113.1\naddr=203.0.113.7/20\n"), nil
-	case name == "ssh" && strings.HasSuffix(cmd, "vex@server whoami"):
+	case name == "ssh" && strings.HasSuffix(cmd, "whoami"):
 		return []byte("ada; may change everything (admin)\n"), nil
+	// vex setup --here: this machine, through sudo.
+	case cmd == "sudo sh -c bash -s":
+		return []byte("boot=uefi\narch=x86_64\ncpus=8\nmemory=32\ndisk=/dev/nvme0n1 512110190592\nnixos=yes\nos=NixOS 26.05\nbattery=yes\niface=wlan0\n"), nil
+	case cmd == "sudo sh -c nixos-generate-config --show-hardware-config":
+		return []byte("{ laptop hardware }\n"), nil
+	case strings.HasPrefix(cmd, "sudo sh -c umask 077 && cat > /etc/ssh/ssh_host_ed25519_key.new"):
+		f.hostKey = string(stdin)
+		return nil, nil
 	}
 	return nil, errors.New("unexpected: " + cmd)
 }
@@ -76,6 +85,8 @@ func (f *fakeSetup) Stream(name string, args ...string) error {
 	case strings.HasPrefix(cmd, "nix flake lock git+file://"):
 		dir := strings.TrimPrefix(args[2], "git+file://")
 		return os.WriteFile(filepath.Join(dir, "flake.lock"), []byte("{}\n"), 0o644)
+	case strings.HasPrefix(cmd, "sudo nixos-rebuild switch --flake path:"):
+		return nil
 	case strings.Contains(cmd, "nixos-anywhere"):
 		for i, a := range args {
 			if a == "nixos-generate-config" {
@@ -211,10 +222,13 @@ func TestSetup(t *testing.T) {
 		}
 	}
 	extra := read("hosts/server/extra.nix")
-	for _, want := range []string{"grub.enable", `address = "203.0.113.7"`, "secrets/hosts/server-tailscale.age", "secrets/cache-key.age", "secrets/builder-key.age"} {
+	for _, want := range []string{"grub.enable", `address = "203.0.113.7"`, "secrets/hosts/server-tailscale.age"} {
 		if !strings.Contains(extra, want) {
 			t.Errorf("extra.nix lacks %s", want)
 		}
+	}
+	if !strings.Contains(read("hosts/server/disk.nix"), `device = "/dev/vda"`) {
+		t.Error("disk.nix: not the disk installed to")
 	}
 	if read("hosts/server/hardware.nix") != "{ hardware }\n" || read("flake.lock") != "{}\n" {
 		t.Error("hardware.nix or flake.lock missing")
@@ -279,5 +293,76 @@ func TestSetupStops(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); err == nil || f.created != "" {
 		t.Error("changed things before the wipe was confirmed")
+	}
+}
+
+// vex setup --here: the machine you are on becomes a fleet of one, taken
+// over through sudo, with no Tailscale and no disk layout.
+func TestSetupHere(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("VEX_TEMPLATES", "../../../templates")
+	_ = os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	admin, _ := onboard.NewSSHKey("ada")
+	id := filepath.Join(home, ".ssh", "id_ed25519")
+	_ = os.WriteFile(id, admin.Private, 0o600)
+	_ = os.WriteFile(id+".pub", []byte(admin.Public+" ada@laptop\n"), 0o644)
+	old := onboard.Evaluator
+	onboard.Evaluator = secretsRules
+	defer func() { onboard.Evaluator = old }()
+
+	f := &fakeSetup{t: t, github: filepath.Join(t.TempDir(), "gh.git")}
+	if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", f.github).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	var out strings.Builder
+	// name, user, repo, the take-over confirmation
+	answers := "laptop\nada\n\nlaptop\n"
+	s := setuper{
+		joiner: joiner{run: f, ask: asker{in: bufio.NewReader(strings.NewReader(answers)), out: &out, tty: true},
+			out: &out, target: here, identity: id, flags: map[string]string{"keep": ""}, wait: time.Second},
+		dir: filepath.Join(t.TempDir(), "fleet"), vexFlake: "github:CRBroughton/vex", address: "this machine",
+	}
+	if err := s.setup(); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{"this machine switches to the fleet's config", "the fleet server is up"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	for _, c := range f.ran {
+		if strings.Contains(c, "tailscale") || strings.Contains(c, "nixos-anywhere") || strings.HasPrefix(c, "ssh root@") {
+			t.Errorf("ran %q", c)
+		}
+	}
+	clone := filepath.Join(t.TempDir(), "c")
+	if out, err := exec.Command("git", "clone", "-q", f.github, clone).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	read := func(rel string) string { data, _ := os.ReadFile(filepath.Join(clone, rel)); return string(data) }
+	if _, err := os.Stat(filepath.Join(clone, "hosts/laptop/disk.nix")); err == nil {
+		t.Error("a disk layout for a machine whose disks stay")
+	}
+	vexJSON := read("hosts/laptop/vex.json")
+	if strings.Contains(vexJSON, "tailscale") || !strings.Contains(vexJSON, `"hubUrl": "http://laptop:5001"`) {
+		t.Errorf("vex.json:\n%s", vexJSON)
+	}
+	extra := read("hosts/laptop/extra.nix")
+	if strings.Contains(extra, "tailscale") || !strings.Contains(extra, "systemd-boot") {
+		t.Errorf("extra.nix:\n%s", extra)
+	}
+	if _, err := os.Stat(filepath.Join(clone, "secrets/tailscale-key.age")); err == nil {
+		t.Error("a Tailscale key, with no Tailscale")
+	}
+	if read("hosts/laptop/hardware.nix") != "{ laptop hardware }\n" {
+		t.Error("hardware.nix is not this machine's")
+	}
+	if pub, _ := onboard.PublicOf([]byte(f.hostKey)); pub+"\n" != read("hosts/laptop/host-key.pub") {
+		t.Error("the host key put in place does not match host-key.pub")
+	}
+	if cfg := loadUserConfig(); cfg.Server != "vex@laptop" {
+		t.Errorf("config: %+v", cfg)
 	}
 }

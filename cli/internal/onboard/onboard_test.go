@@ -222,7 +222,19 @@ func TestMachineFiles(t *testing.T) {
 	}
 
 	// A BIOS server with a static address (a VPS).
-	m.Probe.UEFI, m.Probe.DHCP, m.Probe.Addr, m.Probe.Gateway = false, false, "203.0.113.7/20", "203.0.113.1"
+	// No Tailscale in the fleet: no key to read.
+	m.TailscaleKey = ""
+	if extra := string(m.ExtraNix()); strings.Contains(extra, "tailscale") {
+		t.Errorf("extra.nix without Tailscale:\n%s", extra)
+	}
+
+	// On Wi-Fi a fixed address is never written, even if it looks static.
+	m.Probe.DHCP, m.Probe.Addr, m.Probe.Iface = false, "192.168.1.5/24", "wlp0s20f3"
+	if extra := string(m.ExtraNix()); strings.Contains(extra, "networkmanager.enable = false") {
+		t.Errorf("Wi-Fi laptop got a static address:\n%s", extra)
+	}
+
+	m.Probe.UEFI, m.Probe.DHCP, m.Probe.Addr, m.Probe.Gateway, m.Probe.Iface = false, false, "203.0.113.7/20", "203.0.113.1", "eth0"
 	if disk := string(m.DiskNix()); !strings.Contains(disk, `type = "EF02"`) || strings.Contains(disk, "EF00") {
 		t.Errorf("BIOS disk.nix:\n%s", disk)
 	}

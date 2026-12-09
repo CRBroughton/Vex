@@ -34,8 +34,11 @@ type MachineRequest struct {
 	NewUser *NewUser        `json:"newUser,omitempty"`
 	Modules json.RawMessage `json:"modules,omitempty"` // more modules (a preset), a JSON object
 	Disk    string          `json:"disk"`
-	Probe   onboard.Probe   `json:"probe"`
-	Author  string          `json:"author"`
+	// Keep: the machine already runs NixOS and is taken over in place:
+	// no disk is chosen and no disk.nix written.
+	Keep   bool          `json:"keep,omitempty"`
+	Probe  onboard.Probe `json:"probe"`
+	Author string        `json:"author"`
 	// Replace: a machine of this name is in the fleet; take it out in
 	// the same commit (vex join --replace, after a wipe).
 	Replace bool `json:"replace,omitempty"`
@@ -365,6 +368,11 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 			return fail("%v", err)
 		}
 		req.Disk = ""
+	} else if req.Keep {
+		if !req.Probe.NixOS {
+			return fail("%s does not run NixOS: it cannot be taken over (no keep)", req.Name)
+		}
+		req.Disk = ""
 	} else {
 		found := false
 		for _, d := range req.Probe.Disks {
@@ -407,6 +415,9 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 	// A single-use Tailscale key for this machine, when the fleet keeps an
 	// OAuth client for minting them; otherwise the shared key.
 	tsFile, tsKey := "tailscale-key", ""
+	if _, err := os.Stat(filepath.Join(dir, "secrets", "tailscale-key.age")); err != nil {
+		tsFile = "" // a fleet without Tailscale
+	}
 	if oauth, err := os.ReadFile(filepath.Join(dir, "secrets", "tailscale-oauth.age")); err == nil && h.Identity != nil {
 		plain, err := onboard.Decrypt(oauth, h.Identity)
 		if err != nil {
@@ -424,7 +435,7 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 
 	m := onboard.NewMachine{
 		Name: req.Name, Users: users, Disk: req.Disk, Probe: req.Probe, Modules: modules,
-		TailscaleKey: tsFile, StateVersion: stateVersion(f),
+		TailscaleKey: tsFile, StateVersion: stateVersion(f), Keep: req.Keep,
 	}
 	hostDir := filepath.Join("hosts", req.Name)
 	files := map[string][]byte{
@@ -432,7 +443,7 @@ func (h *Hub) addMachine(cat *catalog.Catalog, req MachineRequest) (MachineRespo
 		filepath.Join(hostDir, "extra.nix"):    m.ExtraNix(),
 		filepath.Join(hostDir, "host-key.pub"): []byte(key.Public + "\n"),
 	}
-	if board == "" {
+	if board == "" && !req.Keep {
 		files[filepath.Join(hostDir, "disk.nix")] = m.DiskNix()
 	}
 	written = append(written, hostDir)
@@ -711,6 +722,23 @@ func (h *Hub) machineHandler(cat *catalog.Catalog) http.Handler {
 				h.Log.Printf("%s removed machine %s (%.7s)", req.Author, req.Name, resp.Rev)
 				writeJSON(w, http.StatusOK, resp)
 			}
+		case "/v1/server/move":
+			var req MoveRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, EditResponse{Error: err.Error(), UserError: true})
+				return
+			}
+			resp, err := h.MoveServer(req)
+			switch {
+			case errors.As(err, &ue):
+				writeJSON(w, http.StatusUnprocessableEntity, EditResponse{Error: err.Error(), UserError: true})
+			case err != nil:
+				h.Log.Printf("moving the server to %s failed: %v", req.To, err)
+				writeJSON(w, http.StatusInternalServerError, EditResponse{Error: err.Error()})
+			default:
+				h.Log.Printf("%s moved the server to %s (%.7s)", req.Author, req.To, resp.Rev)
+				writeJSON(w, http.StatusOK, resp)
+			}
 		case "/v1/machine/progress":
 			var req ProgressRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -750,6 +778,12 @@ func (h *Hub) machineHandler(cat *catalog.Catalog) http.Handler {
 func SendMachine(socket string, req MachineRequest) (MachineResponse, error) {
 	var out MachineResponse
 	return out, post(socket, "/v1/machine", req, &out)
+}
+
+// SendMove asks the hub to move the server role to another machine.
+func SendMove(socket string, req MoveRequest) (EditResponse, error) {
+	var out EditResponse
+	return out, post(socket, "/v1/server/move", req, &out)
 }
 
 // SendRemove asks the hub to take a machine out of the fleet.

@@ -150,8 +150,13 @@ type NewMachine struct {
 	Probe   Probe
 	Modules *jsonx.Object // the machine's modules, agent and tailscale included
 	// TailscaleKey is the age file the tailscale module reads its auth key
-	// from: the fleet's shared one, or one made for this machine alone.
+	// from: the fleet's shared one, or one made for this machine alone;
+	// "": the fleet does not use Tailscale.
 	TailscaleKey string // e.g. "tailscale-key" or "hosts/laptop-tailscale"
+	// Keep: the machine already runs NixOS and is taken over, not
+	// installed. Its disks stay as they are: no disk.nix (its filesystems
+	// come with its hardware config).
+	Keep bool
 	// ExtraSecrets are more agenix secrets the machine reads, by name
 	// (secrets/<name>.age to /run/agenix/<name>): the server's cache-key
 	// and builder-key.
@@ -258,7 +263,9 @@ func (m NewMachine) ExtraNix() []byte {
 	default:
 		b.WriteString("  boot.loader.grub.enable = true;\n")
 	}
-	if !m.Probe.DHCP && m.Probe.Addr != "" {
+	// A static address, as on a cloud server; never on Wi-Fi, where the
+	// network changes and NetworkManager (which this turns off) runs it.
+	if !m.Probe.DHCP && m.Probe.Addr != "" && !strings.HasPrefix(m.Probe.Iface, "wl") {
 		addr, prefix, _ := strings.Cut(m.Probe.Addr, "/")
 		fmt.Fprintf(&b, `
   # The address the machine had when it was installed (static, not DHCP).
@@ -280,12 +287,13 @@ func (m NewMachine) ExtraNix() []byte {
   };
 `, addr, prefix, m.Probe.Gateway)
 	}
-	fmt.Fprintf(&b, `
+	b.WriteString(`
   services.openssh.enable = true;
   users.users.root.openssh.authorizedKeys.keys = import ../../secrets/admins.nix;
-
-  age.secrets.tailscale-key.file = ../../secrets/%s.age;
-`, m.TailscaleKey)
+`)
+	if m.TailscaleKey != "" {
+		fmt.Fprintf(&b, "\n  age.secrets.tailscale-key.file = ../../secrets/%s.age;\n", m.TailscaleKey)
+	}
 	for _, s := range m.ExtraSecrets {
 		fmt.Fprintf(&b, "  age.secrets.%s.file = ../../secrets/%s.age;\n", s, s)
 	}

@@ -33,6 +33,7 @@ const serveHelp = `Commands (ssh vex@<server> <command>; no command opens the da
   machine new|hardware                         (admins; used by vex join) add a machine
   image <host> > <host>.img.zst                a Raspberry Pi's SD card image, made when it was added
   machine remove <name>                        (admins) take a machine out of the fleet
+  server move <machine>                        (admins) make another machine of the fleet its server
   install-key                                  the key a machine lets in for the dashboard to install it
   hold <host> [commit]                         keep a machine at what it runs (or a commit) while the fleet moves on
   rollback <host> <commit>                     take a machine back to an older commit, held there
@@ -196,6 +197,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serveEdit(cfg, p, words[0], words[1:], stdout, stderr)
 	case "machine":
 		return serveMachine(cfg, p, words[1:], stdin, stdout, stderr)
+	case "server":
+		return serveServer(cfg, p, words[1:], stdout, stderr)
 	case "image":
 		return serveImage(cfg, p, words[1:], stdout, stderr)
 	default:
@@ -775,5 +778,28 @@ func serveImage(cfg serveConfig, p *access.Person, args []string, stdout, stderr
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+// serveServer is `server move <machine>`: the server role moves to
+// another machine of the fleet.
+func serveServer(cfg serveConfig, p *access.Person, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || args[0] != "move" {
+		fmt.Fprintln(stderr, "usage: server move <machine>")
+		return 2
+	}
+	if !p.Admin() {
+		fmt.Fprintf(stderr, "error: %s may not move the server (only admins, fleet.json)\n", p.Name)
+		return 1
+	}
+	resp, err := hub.SendMove(cfg.socket, hub.MoveRequest{To: args[1], Author: p.Author()})
+	if err == nil && resp.Error != "" {
+		err = errors.New(resp.Error)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "moving the server to %s (%.7s)\n%s\n", args[1], resp.Rev, resp.Message)
 	return 0
 }

@@ -281,7 +281,13 @@ func (j joiner) inFleet(name string) bool {
 // serverName is the fleet server's host: vex@vex-server → vex-server.
 func (j joiner) serverName() string { return j.server[strings.Index(j.server, "@")+1:] }
 
+// here is the target of vex setup --here: this machine, as root through sudo.
+const here = "here"
+
 func (j joiner) ssh(stdin []byte, target string, args ...string) ([]byte, error) {
+	if target == here {
+		return j.run.Run(stdin, "sudo", "sh", "-c", strings.Join(args, " "))
+	}
 	if j.local != "" && target == j.server {
 		// On the server: what sshd would run for the person.
 		return j.run.Run(stdin, "env", "SSH_ORIGINAL_COMMAND="+strings.Join(args, " "), j.exe, "serve", "--as="+j.local)
@@ -398,15 +404,16 @@ func (j joiner) join() error {
 	if len(devs) == 1 {
 		defDisk = devs[0]
 	}
-	req.Disk, err = j.ask.choose("disk", "Install to", diskOptions(p), flagOr(j.flags, "disk", defDisk))
-	if err != nil {
-		return err
-	}
 	keep := has(j.flags, "keep")
 	if keep && !p.NixOS {
 		return errors.New("--keep takes over a machine that already runs NixOS; this one does not")
 	}
+	req.Keep = keep
 	if !keep {
+		req.Disk, err = j.ask.choose("disk", "Install to", diskOptions(p), flagOr(j.flags, "disk", defDisk))
+		if err != nil {
+			return err
+		}
 		if err := confirmWipe(j.ask, j.out, j.flags, name, req.Disk, j.target, p); err != nil {
 			return err
 		}
@@ -568,6 +575,13 @@ func (j joiner) takeOver(name, files, hardware, flake string) error {
 		return fmt.Errorf("putting the host key in place: %v", err)
 	}
 	j.ui.done("key", "Host key in place", "")
+	if j.target == here {
+		if err := j.run.Stream("sudo", "nixos-rebuild", "switch", "--flake", flake); err != nil {
+			return fmt.Errorf("switch failed: %v", err)
+		}
+		j.ui.done("switch", "Switched to its fleet config", "")
+		return nil
+	}
 	trustHostKey(j.target, strings.TrimSpace(string(pub)))
 	if err := j.run.Stream("nix", "run", "nixpkgs#nixos-rebuild", "--", "switch",
 		"--flake", flake, "--target-host", j.target, "--build-host", j.target); err != nil {

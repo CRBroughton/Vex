@@ -15,11 +15,21 @@ import (
 )
 
 const setupUsage = `Usage: vex setup <address> [flags]
+       vex setup --here [flags]
 
 Starts a fleet: makes its git repo (on GitHub, with gh), keys and secrets,
 installs the fleet server on the machine at <address> (root SSH by key),
-and waits until ssh vex@<server> answers over Tailscale. Asks for anything
-not given as a flag. Add more machines after with vex join.
+and waits until ssh vex@<server> answers. Asks for anything not given as a
+flag. Add more machines after with vex join.
+
+--here makes the machine you are on the fleet server, a fleet of one: it
+must run NixOS, and is taken over, not wiped (its NixOS config becomes the
+fleet's). Tailscale is optional then. Move the server role to another
+machine any time with vex server move.
+
+  --here                    this machine is the server (sudo, no SSH)
+  --no-tailscale            machines find the server without Tailscale
+                            (the default with --here, unless a key is given)
 
   --dir=<path>              where the fleet repo goes (default ./fleet)
   --repo=<owner/name>       GitHub repo to create (default <you>/fleet)
@@ -48,13 +58,20 @@ type setuper struct {
 
 func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags, rest := splitFlags(args)
-	if len(rest) != 1 || has(flags, "help") {
+	h := has(flags, "here")
+	if (h && len(rest) != 0) || (!h && len(rest) != 1) || has(flags, "help") {
 		fmt.Fprint(stderr, setupUsage)
 		return 2
 	}
-	target := rest[0]
-	if !strings.Contains(target, "@") {
-		target = "root@" + target
+	var target, address string
+	if h {
+		target, address = here, "this machine"
+		flags["keep"] = ""
+	} else {
+		target, address = rest[0], rest[0][strings.Index(rest[0], "@")+1:]
+		if !strings.Contains(target, "@") {
+			target = "root@" + target
+		}
 	}
 	u := newUI(stdout)
 	s := setuper{
@@ -71,7 +88,7 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		dir:      flagOr(flags, "dir", "fleet"),
 		private:  has(flags, "private"),
 		vexFlake: flagOr(flags, "vex", "github:CRBroughton/vex"),
-		address:  rest[0][strings.Index(rest[0], "@")+1:],
+		address:  address,
 	}
 	err := s.setup()
 	u.finish(err)
@@ -88,6 +105,9 @@ type tailscale struct {
 	oauth *onboard.OAuthClient
 	key   string
 }
+
+// none: the fleet does without Tailscale.
+func (t tailscale) none() bool { return t.oauth == nil && t.key == "" }
 
 func (s *setuper) setup() error {
 	if s.ui == nil {
@@ -120,7 +140,13 @@ func (s *setuper) setup() error {
 		return err
 	}
 	devs := s.showProbe(p)
-	name, err := s.ask.ask("name", "Name the server", flagOr(s.flags, "name", "server"))
+	defName := "server"
+	if s.target == here {
+		if hn, err := os.Hostname(); err == nil && onboard.CheckName(hn) == nil {
+			defName = hn
+		}
+	}
+	name, err := s.ask.ask("name", "Name the server", flagOr(s.flags, "name", defName))
 	if err != nil {
 		return err
 	}
@@ -134,17 +160,19 @@ func (s *setuper) setup() error {
 	if !personName(user) {
 		return fmt.Errorf("%q: a user name is lowercase letters, digits, - and _", user)
 	}
-	defDisk := ""
-	if len(devs) == 1 {
-		defDisk = devs[0]
-	}
-	disk, err := s.ask.choose("disk", "Install to", diskOptions(p), flagOr(s.flags, "disk", defDisk))
-	if err != nil {
-		return err
-	}
 	keep := has(s.flags, "keep")
 	if keep && !p.NixOS {
 		return errors.New("--keep takes over a machine that already runs NixOS; this one does not")
+	}
+	disk := ""
+	if !keep {
+		defDisk := ""
+		if len(devs) == 1 {
+			defDisk = devs[0]
+		}
+		if disk, err = s.ask.choose("disk", "Install to", diskOptions(p), flagOr(s.flags, "disk", defDisk)); err != nil {
+			return err
+		}
 	}
 
 	// The repo.
@@ -173,6 +201,8 @@ func (s *setuper) setup() error {
 		if err := confirmWipe(s.ask, s.out, s.flags, name, disk, s.target, p); err != nil {
 			return err
 		}
+	} else if err := confirmTakeOver(s.ask, s.out, s.flags, name, s.address); err != nil {
+		return err
 	}
 
 	// From here on, things change: say what, as it happens.
@@ -183,7 +213,7 @@ func (s *setuper) setup() error {
 	} else {
 		steps = append(steps, [2]string{"install", "Install NixOS"})
 	}
-	steps = append(steps, [2]string{"hardware", "Push hardware config"}, [2]string{"up", "Wait for vex@" + name + " on the tailnet"})
+	steps = append(steps, [2]string{"hardware", "Push hardware config"}, [2]string{"up", "Wait for vex@" + name + " to answer"})
 	s.ui.plan(steps...)
 	hostKey, err := s.writeFleet(name, user, admin, disk, p, ts)
 	if err != nil {
@@ -217,9 +247,33 @@ func (s *setuper) setup() error {
 	}
 	s.ui.skip("up", "vex@"+name+" does not answer yet")
 	s.ui.finish(nil)
+	hint := "Is this computer on the tailnet? (tailscale status)"
+	if ts.none() {
+		hint = "Can this computer reach " + name + " by name? (ssh vex@" + name + ")"
+	}
 	fmt.Fprint(s.out, "\n"+box("! "+name+" is installed, not answering yet", []string{"",
-		"Is this computer on the tailnet? (tailscale status)",
-		"Then: ssh -t vex@" + name, ""}, cAmber))
+		hint, "Then: ssh -t vex@" + name, ""}, cAmber))
+	return nil
+}
+
+// confirmTakeOver warns that a machine taken over loses its own NixOS
+// config, and asks for its name.
+func confirmTakeOver(a asker, out io.Writer, flags map[string]string, name, where string) error {
+	fmt.Fprint(out, "\n"+box("⚠  "+where+" switches to the fleet's config", []string{
+		"Its current NixOS config is replaced by hosts/" + name + " in the fleet repo:",
+		"what that does not set up is gone after the switch. Files stay, and",
+		"the previous system stays in the boot menu to go back to.",
+	}, cAmber))
+	confirm := flags["take-over"]
+	if confirm == "" {
+		var err error
+		if confirm, err = a.ask("take-over", "Type "+name+" to continue", ""); err != nil {
+			return err
+		}
+	}
+	if confirm != name {
+		return errors.New("stopped; nothing was changed")
+	}
 	return nil
 }
 
@@ -263,6 +317,8 @@ func (s *setuper) askTailscale() (tailscale, error) {
 	case s.flags["tailscale-key"] != "":
 		v, err := read("tailscale-key")
 		return tailscale{key: v}, err
+	case has(s.flags, "no-tailscale"), s.target == here:
+		return tailscale{}, nil
 	}
 	if !s.ask.tty {
 		return tailscale{}, errors.New("--tailscale-oauth or --tailscale-key is needed (no terminal to ask on)")
@@ -390,22 +446,30 @@ func (s *setuper) writeFleet(name, user, admin, disk string, p onboard.Probe, ts
 		return o
 	}
 	tsFile := "tailscale-key"
-	if ts.oauth != nil {
+	switch {
+	case ts.none():
+		tsFile = ""
+	case ts.oauth != nil:
 		tsFile = "hosts/" + name + "-tailscale"
 	}
-	modules.Set("tailscale", set(jsonx.NewObject(), "authKeyFile", "/run/agenix/tailscale-key"))
+	if !ts.none() {
+		modules.Set("tailscale", set(jsonx.NewObject(), "authKeyFile", "/run/agenix/tailscale-key"))
+	}
 	modules.Set("server", set(jsonx.NewObject(),
 		"cache", set(jsonx.NewObject(), "signKeyFile", "/run/agenix/cache-key"),
 		"builder", set(jsonx.NewObject(), "enable", true, "repo", sshURL, "sshDeployKeyFile", "/run/agenix/builder-key", "publish", true)))
 	modules.Set("agent", set(jsonx.NewObject(), "repo", httpsURL, "waitForBuild", true, "hubUrl", "http://"+name+":5001"))
+	// The server's cache-key and builder-key come with its server module.
 	m := onboard.NewMachine{Name: name, Users: []string{user}, Disk: disk, Probe: p, Modules: modules,
-		TailscaleKey: tsFile, ExtraSecrets: []string{"cache-key", "builder-key"}, StateVersion: "25.05"}
+		TailscaleKey: tsFile, StateVersion: "25.05", Keep: disk == ""}
 	files := map[string][]byte{
 		"hosts/" + name + "/vex.json":     m.VexJSON(),
-		"hosts/" + name + "/disk.nix":     m.DiskNix(),
 		"hosts/" + name + "/extra.nix":    m.ExtraNix(),
 		"hosts/" + name + "/host-key.pub": []byte(hostKey.Public + "\n"),
 		"secrets/cache-key.pub":           []byte(cachePub + "\n"),
+	}
+	if disk != "" {
+		files["hosts/"+name+"/disk.nix"] = m.DiskNix()
 	}
 	for rel, data := range files {
 		if err := write(rel, data, 0o644); err != nil {
@@ -430,7 +494,7 @@ func (s *setuper) writeFleet(name, user, admin, disk string, p onboard.Probe, ts
 		}
 		secrets[tsFile+".age"] = []byte(key)
 		secrets["tailscale-oauth.age"] = []byte(ts.oauth.String())
-	} else {
+	} else if ts.key != "" {
 		secrets["tailscale-key.age"] = []byte(ts.key)
 	}
 	for f, plain := range secrets {
@@ -535,7 +599,9 @@ func (s *setuper) install(name string, hostKey onboard.SSHKey, keep bool) error 
 		}
 		s.ui.done("install", "NixOS installed", "")
 	}
-	trustHostKey(s.target, hostKey.Public)
+	if s.target != here {
+		trustHostKey(s.target, hostKey.Public)
+	}
 	trustHostKey(name, hostKey.Public)
 	if _, err := s.run.Run(nil, "git", "-C", s.dir, "add", hardware); err != nil {
 		return err

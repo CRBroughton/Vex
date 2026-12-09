@@ -119,7 +119,7 @@ type Deployer struct {
 	// CominSwitching says comin is switching the system; nil: look in its
 	// cgroup for switch-to-configuration.
 	CominSwitching func() bool
-	Now     func() time.Time
+	Now            func() time.Time
 
 	mu      sync.Mutex
 	target  *Target

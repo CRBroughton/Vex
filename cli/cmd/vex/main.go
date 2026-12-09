@@ -49,6 +49,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runList(args[1:], stdout, stderr)
 	case "report":
 		return runReport(args[1:], stdout, stderr)
+	case "server":
+		return runServer(args[1:], stdout, stderr)
 	case "deploy":
 		return runDeploy(args[1:], stdout, stderr)
 	case "hub":
@@ -79,7 +81,9 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "      templates: %s\n", strings.Join(templates, ", "))
 	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
 	fmt.Fprintln(w, "  vex setup <address>              start a fleet: its repo, keys, and the server at <address> (vex setup --help)")
+	fmt.Fprintln(w, "  vex setup --here                 start a fleet with this machine as its server: a fleet of one")
 	fmt.Fprintln(w, "  vex join <address>               add the machine at <address> to your fleet (vex join --help)")
+	fmt.Fprintln(w, "  vex server move <machine>        make another machine of the fleet its server (vex server --help)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, editUsage)
 	fmt.Fprintln(w, "")

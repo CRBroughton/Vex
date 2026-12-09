@@ -165,6 +165,22 @@ func (h *Hub) actionReply(rep *status.Report) (body []byte, sig string) {
 			}
 		}
 	}
+	// The hub's own machine, when a deploy moves the server role away
+	// from it, goes last: until the others have the move, they need it.
+	if deploy != nil && rep.Host == h.hostName() {
+		if b := ReadBuilder(h.BuilderStatus); b != nil {
+			wait := h.moveWait(rep.Host, b.Deploy[rep.Host])
+			h.mu.Lock()
+			if wait != h.moveWaiting && wait != "" {
+				_ = h.Store.appendEvents([]Event{{Time: h.now(), Host: rep.Host, Level: "info", Text: wait}})
+			}
+			h.moveWaiting = wait
+			h.mu.Unlock()
+			if wait != "" {
+				deploy = nil
+			}
+		}
+	}
 	if len(open) == 0 && deploy == nil {
 		return nil, ""
 	}

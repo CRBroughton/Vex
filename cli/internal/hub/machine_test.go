@@ -36,7 +36,7 @@ func recipientsLike(admin string) func(string) ([]byte, error) {
 			key := strings.TrimSpace(string(pub))
 			every = append(every, key)
 			data, _ := os.ReadFile(filepath.Join(dir, "hosts", e.Name(), "vex.json"))
-			if strings.Contains(string(data), `"server"`) {
+			if strings.Contains(string(data), `"server": {`) {
 				servers = append(servers, key)
 			}
 			r["hosts/"+e.Name()+".age"] = []string{admin}
