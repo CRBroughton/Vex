@@ -238,7 +238,10 @@ func TestDeployReply(t *testing.T) {
 		}
 	}
 	parent, _ := f.hub.Repo.Git("rev-parse", "HEAD~1")
-	for _, c := range []struct{ main, built string; deploys bool }{
+	for _, c := range []struct {
+		main, built string
+		deploys     bool
+	}{
 		{head, head, true},
 		{parent, parent, false}, // the hub's HEAD is newer
 		{head, parent, false},   // the builder is on newer
