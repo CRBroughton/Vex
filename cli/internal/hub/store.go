@@ -50,7 +50,10 @@ type Builder struct {
 
 // BuilderDeploy is a published system: the commit, and its store path.
 type BuilderDeploy struct {
-	Rev     string    `json:"rev"`
+	Rev string `json:"rev"`
+	// Main is the branch's head the builder built it for: Rev, or older
+	// when the machine is held.
+	Main    string    `json:"main,omitempty"`
 	Message string    `json:"message"`
 	Out     string    `json:"out"`
 	At      time.Time `json:"at"`

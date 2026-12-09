@@ -222,6 +222,38 @@ func TestDeployReply(t *testing.T) {
 		t.Fatalf("started: %v", started)
 	}
 
+	// Built for a commit the fleet has moved past (the hub has committed
+	// since, or the builder has seen newer): not handed out.
+	dir := f.hub.Repo.Dir
+	git(t, dir, "init", "-q", "-b", "main")
+	for _, m := range []string{"add pi", "pi's hardware"} {
+		git(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m)
+	}
+	head, _ := f.hub.Repo.Git("rev-parse", "HEAD")
+	status := func(main, built string) {
+		t.Helper()
+		doc := `{"main": "` + main + `", "deploy": {"pi": {"rev": "` + rev + `", "main": "` + built + `", "message": "m", "out": "` + out + `"}}}`
+		if err := os.WriteFile(f.hub.BuilderStatus, []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parent, _ := f.hub.Repo.Git("rev-parse", "HEAD~1")
+	for _, c := range []struct{ main, built string; deploys bool }{
+		{head, head, true},
+		{parent, parent, false}, // the hub's HEAD is newer
+		{head, parent, false},   // the builder is on newer
+		{rev, rev, true},        // newer than the hub knows: the builder's word
+	} {
+		status(c.main, c.built)
+		started = nil
+		d.Now = func() time.Time { return f.clock.Add(time.Hour) }
+		_ = os.Remove(d.StateFile)
+		send("vex")
+		if (len(started) == 1) != c.deploys {
+			t.Errorf("main %.7s built %.7s: started %v", c.main, c.built, started)
+		}
+	}
+
 	// Signed by another key: ignored.
 	_, other := serverIdentity(t)
 	reporter.HubKeys = [][]byte{other}

@@ -160,7 +160,7 @@ func (h *Hub) actionReply(rep *status.Report) (body []byte, sig string) {
 	var deploy *status.Target
 	if rep.Deployer == "vex" && h.BuilderStatus != "" {
 		if b := ReadBuilder(h.BuilderStatus); b != nil {
-			if d, ok := b.Deploy[rep.Host]; ok && d.Out != "" {
+			if d, ok := b.Deploy[rep.Host]; ok && d.Out != "" && h.current(b, d) {
 				deploy = &status.Target{Commit: d.Rev, Message: d.Message, Out: d.Out}
 			}
 		}
@@ -321,4 +321,26 @@ func (h *Hub) readResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(code)
+}
+
+// current says whether d was built for the newest commit of the fleet the
+// hub knows of: the builder's, or the hub's own when it has committed
+// since (a machine's hardware config, as it joins). An older one is never
+// handed out: its system may lack what came after, and the newer one is
+// on its way.
+func (h *Hub) current(b *Builder, d BuilderDeploy) bool {
+	if b.Main == "" {
+		return true // a builder that does not say
+	}
+	newest := b.Main
+	if head, err := h.Repo.Git("rev-parse", "HEAD"); err == nil && head != newest {
+		if _, err := h.Repo.Git("merge-base", "--is-ancestor", newest, head); err == nil {
+			newest = head
+		}
+	}
+	built := d.Main
+	if built == "" {
+		built = d.Rev
+	}
+	return built == newest
 }

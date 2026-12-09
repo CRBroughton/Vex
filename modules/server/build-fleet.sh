@@ -77,11 +77,12 @@ host_status() {
 }
 
 # deployable HOST OUT: at the host's commit ($target), the system agents
-# that deploy themselves run.
+# that deploy themselves run; built for the branch at $rev (the hub hands
+# out only what was built for the newest).
 deployable() {
-  status_update --arg h "$1" --arg rev "$target" --arg out "$2" --arg at "$(now)" \
+  status_update --arg h "$1" --arg rev "$target" --arg main "$rev" --arg out "$2" --arg at "$(now)" \
     --arg m "$(git -C "$repo" log -1 --format=%s "$target")" \
-    '.deploy[$h] = {rev: $rev, message: $m, out: $out, at: $at}'
+    '.deploy[$h] = {rev: $rev, main: $main, message: $m, out: $out, at: $at}'
 }
 
 # publish HOST COMMIT: moves built/HOST forward to COMMIT's files and prints
