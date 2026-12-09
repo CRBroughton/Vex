@@ -561,7 +561,8 @@ Battery saving, lid and Bluetooth. `vex join` turns it on for a machine you call
 | `vex.laptop.enable` | bool | `false` | Laptop power management. |
 | `vex.laptop.power` | `"power-profiles"` or `"tlp"` | `"power-profiles"` | power-profiles-daemon (pick a profile from the desktop) or TLP (tunes everything on battery). |
 | `vex.laptop.lid` | `"suspend"`, `"hibernate"`, `"lock"`, `"ignore"` | `"suspend"` | What closing the lid does (nothing when docked). |
-| `vex.laptop.bluetooth` | bool | `true` | Bluetooth (off at boot, on from the desktop). |
+| `vex.laptop.bluetooth` | bool | `true` | Bluetooth. |
+| `vex.laptop.bluetoothOnBoot` | bool | `false` | Power Bluetooth up at boot, so devices reconnect by themselves. Off saves battery; turn it on from the desktop. |
 
 ### Printing (`vex.printing`) — VexOS only
 

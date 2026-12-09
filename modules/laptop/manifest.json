@@ -21,6 +21,11 @@
         "description": "Whether to turn Bluetooth on.",
         "type": "boolean"
       },
+      "bluetoothOnBoot": {
+        "default": false,
+        "description": "Whether Bluetooth powers up at boot, so headphones and mice\nreconnect by themselves. Off saves battery: turn it on from the\ndesktop when you need it.",
+        "type": "boolean"
+      },
       "enable": {
         "default": false,
         "description": "Whether to enable laptop power management: battery, lid, Bluetooth.",

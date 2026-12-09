@@ -41,6 +41,16 @@ in
       default = true;
       description = "Whether to turn Bluetooth on.";
     };
+
+    bluetoothOnBoot = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether Bluetooth powers up at boot, so headphones and mice
+        reconnect by themselves. Off saves battery: turn it on from the
+        desktop when you need it.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -53,7 +63,7 @@ in
     };
     hardware.bluetooth = {
       enable = cfg.bluetooth;
-      powerOnBoot = false; # saves battery; the desktop turns it on
+      powerOnBoot = cfg.bluetoothOnBoot;
     };
     environment.systemPackages = [ pkgs.brightnessctl ];
   };
