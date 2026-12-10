@@ -200,6 +200,7 @@ let
         s = (plain [ (machine { calendar.usersFile = "/etc/radicale/users"; }) ]).config;
       in
       s.services.radicale.enable
+      && builtins.any (p: (p.pname or "") == "vex") s.environment.systemPackages
       && builtins.elem 5232 s.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !s.services.openssh.enable
       && !(s.nixpkgs.config ? allowUnfree);

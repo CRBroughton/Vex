@@ -334,6 +334,8 @@ vex apply                                   # build, show the change, switch
 vex rm calendar
 ```
 
+Once a module is listed, the machine has the `vex` CLI itself.
+
 `vex apply` first shows what the change does to the settings each module
 owns (`hardware.bluetooth.powerOnBoot  true → false`), and warns where
 your own configuration sets one of them too: the same value is harmless,

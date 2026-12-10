@@ -79,7 +79,7 @@ let
 
   defaultOn = m: ((m.options.properties or { }).enable.default or false) == true;
 in
-{ config, ... }:
+{ config, pkgs, ... }:
 let
   cfg = config.vex.standalone.modules;
 in
@@ -135,5 +135,10 @@ in
     environment.etc."vex/machine.json" = lib.mkIf (mods != { }) {
       text = builtins.toJSON json;
     };
+
+    # The vex CLI, to edit vex.json and apply it: on once anything is listed.
+    environment.systemPackages = lib.mkIf (mods != { }) [
+      vexFlake.packages.${pkgs.stdenv.hostPlatform.system}.vex
+    ];
   };
 }
