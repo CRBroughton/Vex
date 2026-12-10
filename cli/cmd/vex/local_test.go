@@ -113,6 +113,8 @@ func TestLocalApply(t *testing.T) {
 			return "/nix/store/abc-nixos-system-box", nil
 		case name == "nix" && args[0] == "store":
 			return "radicale: ∅ → 3.5.4, +2.1 MiB", nil
+		case name == "nix" && args[0] == "eval":
+			return inspected, nil
 		}
 		return "", nil
 	})
@@ -120,10 +122,18 @@ func TestLocalApply(t *testing.T) {
 	if _, errs, code := vex("init"); code != 0 {
 		t.Fatal(errs)
 	}
-	vex("add", "calendar", "usersFile=/etc/radicale/users")
+	// vex add looks for the machine's own setting of what calendar owns.
+	out, _, _ := vex("add", "calendar", "usersFile=/etc/radicale/users", "--host=box")
+	if !strings.Contains(out, "services.radicale.settings.server.hosts = [\"0.0.0.0:80\"]   (hosts/box/default.nix)") ||
+		!strings.Contains(out, "calendar sets [\"0.0.0.0:5232\"]: these conflict") {
+		t.Fatalf("add's overlap warning:\n%s", out)
+	}
 
 	ran = nil
 	out, errs, code := vex("apply", "--dry", "--host=box")
+	if !strings.Contains(out, "services.radicale.enable   false → true") || !strings.Contains(out, "these conflict") {
+		t.Fatalf("apply --dry's settings and overlaps:\n%s", out)
+	}
 	if code != 0 {
 		t.Fatalf("apply --dry: %d %s%s", code, out, errs)
 	}
@@ -172,3 +182,8 @@ func TestLocalInFleetRepo(t *testing.T) {
 		t.Fatalf("ls in a fleet repo: %d %s", code, errs)
 	}
 }
+
+// inspected is what inspect.nix gives for a calendar on a machine that
+// already sets Radicale's listen address itself.
+const inspected = `{"changes":[{"module":"calendar","key":"services.radicale.enable","before":"false","after":"true"}],
+"overlaps":[{"module":"calendar","option":"services.radicale.settings.server.hosts","file":"/nix/store/pamzib9dyc9whyyiri4v9xvh4x3j1fav-source/hosts/box/default.nix","value":"[\"0.0.0.0:80\"]","vex":"[\"0.0.0.0:5232\"]"}]}`

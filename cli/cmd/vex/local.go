@@ -28,7 +28,7 @@ const localUsage = `Usage (one machine, no fleet):
   vex init                                  start a vex.json here, and show the lines for your flake
   vex ls [-a]                               modules on this machine (-a: every module there is)
   vex inspect <module>                      a module's options: what they are set to, and their defaults
-  vex add <module> [option=value ...]       turn a module on
+  vex add <module> [option=value ...]       turn a module on (--no-check: skip looking for overlaps in your config)
   vex set <module>.<option> <value>         set an option (or: vex set <module> option=value ...)
   vex unset <module>.<option>               back to the option's default
   vex rm <module>                           turn a module off
@@ -149,6 +149,9 @@ func runLocal(op string, args []string, stdout, stderr io.Writer) int {
 	}
 	for _, e := range edits {
 		fmt.Fprintf(stdout, "✓ %s\n", localMessage(e, path))
+	}
+	if _, skip := flags["no-check"]; !skip && edits[0].Op == "add" {
+		checkAdded(s, cat, edits[0].Module, flags["host"], stdout, stderr)
 	}
 	fmt.Fprintf(stdout, "  next: vex apply\n")
 	return 0
@@ -536,6 +539,13 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 			return fail("git doesn't know %s, so your flake can't read it: git add %s", s.Path, s.Path)
 		}
 	}
+	fmt.Fprintf(stdout, "checking what changes…\n")
+	if in, err := inspect(root, host, applied(), owned(cat, changedModules(s)), stderr); err != nil {
+		fmt.Fprintf(stdout, "  (couldn't check: %s)\n", firstLine(err))
+	} else {
+		printChanges(in, stdout)
+		printOverlaps(in, nil, stdout)
+	}
 	attr := fmt.Sprintf("%s#nixosConfigurations.%q.config.system.build.toplevel", root, host)
 	fmt.Fprintf(stdout, "building %s…\n", host)
 	out, err := localRun(true, stderr, "nix", "build", "--no-link", "--print-out-paths", attr)
@@ -579,4 +589,61 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 	fmt.Fprintf(stdout, "✓ switched\n\n")
 	localList(s, cat, stdout)
 	return 0
+}
+
+// changedModules are the modules in vex.json or in the running system.
+func changedModules(s *fleet.Standalone) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []map[string]any{localModules(s), applied()} {
+		for n := range m {
+			if !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func firstLine(err error) string {
+	s := strings.TrimSpace(err.Error())
+	if i := strings.LastIndex(s, "error:"); i >= 0 {
+		s = strings.TrimSpace(s[i+len("error:"):])
+	}
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
+
+// checkAdded warns, after vex add, about options the new module owns that
+// the machine's own configuration sets too. It needs the flake: without
+// one (or with vex.json unknown to git) it says nothing.
+func checkAdded(s *fleet.Standalone, cat *catalog.Catalog, module, host string, stdout, stderr io.Writer) {
+	root, err := flakeRoot(filepath.Dir(s.Path))
+	if err != nil {
+		return
+	}
+	if _, err := localRun(false, stderr, "git", "-C", root, "rev-parse", "--git-dir"); err == nil {
+		abs, _ := filepath.Abs(s.Path)
+		if _, err := localRun(false, stderr, "git", "-C", root, "ls-files", "--error-unmatch", abs); err != nil {
+			return
+		}
+	}
+	if host == "" {
+		if host, err = os.Hostname(); err != nil {
+			return
+		}
+	}
+	owns := owned(cat, []string{module})
+	if len(owns) == 0 {
+		return
+	}
+	fmt.Fprintf(stdout, "  checking your configuration for what %s owns…\n", module)
+	in, err := inspect(root, host, applied(), owns, stderr)
+	if err != nil {
+		fmt.Fprintf(stdout, "  (couldn't check: %s)\n", firstLine(err))
+		return
+	}
+	printOverlaps(in, map[string]bool{module: true}, stdout)
 }

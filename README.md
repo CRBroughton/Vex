@@ -334,10 +334,14 @@ vex apply                                   # build, show the change, switch
 vex rm calendar
 ```
 
-`vex apply` builds `nixosConfigurations.<hostname>` from the flake that
-holds `vex.json` (`--host=<name>` for another entry), shows the package
-changes against the running system, and switches with sudo. The previous
-system stays in the boot menu.
+`vex apply` first shows what the change does to the settings each module
+owns (`hardware.bluetooth.powerOnBoot  true → false`), and warns where
+your own configuration sets one of them too: the same value is harmless,
+a different one is a conflict to settle before you switch. `vex add`
+warns about those as well. Then it builds `nixosConfigurations.<hostname>`
+from the flake that holds `vex.json` (`--host=<name>` for another entry),
+shows the package changes against the running system, and switches with
+sudo. The previous system stays in the boot menu.
 
 Outside a fleet, `agent`, `server` and `desktop` aren't available, and
 personal (Home Manager) modules aren't either, yet.

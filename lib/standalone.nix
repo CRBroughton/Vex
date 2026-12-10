@@ -51,13 +51,13 @@ let
       )
     }.");
 
-  entry =
+  # Checks an entry of vex.json and gives what it needs imported: the
+  # module itself when it is optional (or the firewall).
+  importsFor =
     name: opts:
     let
       m = moduleNamed name;
       namespaces = m.namespaces or [ m.name ];
-      ns = builtins.head namespaces;
-      hasEnable = (m.options.properties or { }) ? enable;
     in
     if unavailable ? ${name} then
       throw "${where}: \"${name}\" can't be used outside a fleet: ${unavailable.${name}}."
@@ -68,11 +68,20 @@ let
     else if !builtins.isAttrs opts then
       throw "${where}: \"${name}\" must map to its options ({} for the defaults)."
     else
-      {
-        imports =
-          lib.optional m.optional vexFlake.nixosModules.${name} ++ lib.optional (name == "firewall") m.nixos;
-        config.vex.${ns} = opts // lib.optionalAttrs hasEnable { enable = true; };
-      };
+      lib.optional m.optional vexFlake.nixosModules.${name} ++ lib.optional (name == "firewall") m.nixos;
+
+  # Every module this machine has the options of.
+  declared =
+    always
+    ++ map moduleNamed (
+      builtins.filter (name: name == "firewall" || (moduleNamed name).optional) (builtins.attrNames mods)
+    );
+
+  defaultOn = m: ((m.options.properties or { }).enable.default or false) == true;
+in
+{ config, ... }:
+let
+  cfg = config.vex.standalone.modules;
 in
 {
   _file = toString file;
@@ -80,29 +89,51 @@ in
     ../modules/core/contrib.nix
   ]
   ++ map (m: m.nixos) always
-  ++ lib.mapAttrsToList entry mods
-  ++ [
-    {
-      # What this system was built with: vex ls compares it with vex.json
-      # to tell applied modules from pending ones. Left out while nothing
-      # is listed, so an empty vex.json changes nothing.
-      environment.etc."vex/machine.json" = lib.mkIf (mods != { }) {
-        text = builtins.toJSON json;
-      };
-    }
-    {
-      # Modules on by default in a fleet (ssh) stay off unless listed.
-      config.vex = lib.listToAttrs (
-        map
-          (
-            m: lib.nameValuePair (builtins.head (m.namespaces or [ m.name ])) { enable = lib.mkDefault false; }
-          )
-          (
-            builtins.filter (
-              m: !(mods ? ${m.name}) && ((m.options.properties or { }).enable.default or false) == true
-            ) always
-          )
-      );
-    }
-  ];
+  ++ lib.concatLists (lib.mapAttrsToList importsFor mods);
+
+  # The settings go through an option, not straight from the file, so vex
+  # apply can evaluate the machine with other settings (the ones it runs
+  # now, through extendModules) and show what a change does.
+  options.vex.standalone = {
+    modules = lib.mkOption {
+      type = lib.types.attrsOf lib.types.attrs;
+      default = mods;
+      internal = true;
+      description = "The modules of vex.json and their options.";
+    };
+    source = lib.mkOption {
+      type = lib.types.str;
+      default = toString vexFlake;
+      readOnly = true;
+      internal = true;
+      description = "Where vex is: definitions from here are vex's own.";
+    };
+  };
+
+  config = {
+    vex = lib.listToAttrs (
+      map (
+        m:
+        let
+          hasEnable = (m.options.properties or { }) ? enable;
+        in
+        lib.nameValuePair (builtins.head (m.namespaces or [ m.name ])) (
+          lib.mkMerge [
+            (lib.mkIf (cfg ? ${m.name}) (
+              cfg.${m.name} or { } // lib.optionalAttrs hasEnable { enable = true; }
+            ))
+            # On by default in a fleet (ssh): off here unless listed.
+            (lib.mkIf (!(cfg ? ${m.name}) && defaultOn m) { enable = lib.mkDefault false; })
+          ]
+        )
+      ) declared
+    );
+
+    # What this system was built with: vex ls compares it with vex.json to
+    # tell applied modules from pending ones. Left out while nothing is
+    # listed, so an empty vex.json changes nothing.
+    environment.etc."vex/machine.json" = lib.mkIf (mods != { }) {
+      text = builtins.toJSON json;
+    };
+  };
 }

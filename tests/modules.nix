@@ -153,7 +153,8 @@ let
       c.services.tlp.enable
       && !c.services.power-profiles-daemon.enable
       && c.services.logind.settings.Login.HandleLidSwitch == "lock"
-      && c.hardware.bluetooth.enable;
+      && c.hardware.bluetooth.enable
+      && !c.hardware.bluetooth.powerOnBoot;
     printing =
       c.services.printing.enable
       && c.services.avahi.nssmdns4
@@ -202,6 +203,44 @@ let
       && builtins.elem 5232 s.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !s.services.openssh.enable
       && !(s.nixpkgs.config ? allowUnfree);
+    laptop-bluetooth-on-boot =
+      (plain [ (machine { laptop.bluetoothOnBoot = true; }) ]).config.hardware.bluetooth.powerOnBoot;
+
+    # What vex apply shows (cli/cmd/vex/inspect.nix): a setting the change
+    # moves, and the machine's own setting of an option laptop owns.
+    standalone-inspect =
+      let
+        sys = plain [
+          (machine { laptop.bluetoothOnBoot = true; })
+          { services.tlp.enable = true; }
+        ];
+        r = import ../cli/cmd/vex/inspect.nix {
+          inherit sys;
+          applied = {
+            laptop = { };
+          };
+          owns = [
+            {
+              module = "laptop";
+              path = "hardware.bluetooth";
+            }
+            {
+              module = "laptop";
+              path = "services.tlp";
+            }
+          ];
+        };
+      in
+      builtins.elem {
+        module = "laptop";
+        key = "hardware.bluetooth.powerOnBoot";
+        before = "false";
+        after = "true";
+      } r.changes
+      && builtins.any (
+        o: o.option == "services.tlp.enable" && o.value == "true" && o.vex == "false"
+      ) r.overlaps;
+
     standalone-refuses-fleet-modules =
       refused { agent = { }; } && refused { desktop = { }; } && refused { nope = { }; };
   };

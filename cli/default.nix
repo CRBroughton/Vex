@@ -19,6 +19,7 @@ buildGoModule {
     fileset = lib.fileset.unions [
       ./go.mod
       (lib.fileset.fileFilter (f: f.hasExt "go") ./.)
+      ./cmd/vex/inspect.nix
       ./go.sum
       ./internal/fleet/testdata
       ./internal/status/testdata
