@@ -84,6 +84,45 @@
             },
             "type": "object"
           },
+          "gog": {
+            "additionalProperties": false,
+            "properties": {
+              "games": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "enable": {
+                      "default": true,
+                      "description": "Whether the module that plays it is on; if not, vex-gog only unpacks the game and says which module it needs.",
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "description": "The game's name on GOG: a regular expression, both extended (Bash) and Perl.",
+                      "type": "string"
+                    },
+                    "module": {
+                      "description": "The Vex module that plays it.",
+                      "type": "string"
+                    },
+                    "setup": {
+                      "default": "",
+                      "description": "Bash run as the user once the game is unpacked, with its directory as $1. May run again.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "module"
+                  ],
+                  "type": "object"
+                },
+                "default": {},
+                "description": "GOG games Vex can set up, by the short name `vex-gog` gives them. Does nothing unless vex.gog is on.",
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "nix": {
             "additionalProperties": false,
             "properties": {

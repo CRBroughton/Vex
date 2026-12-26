@@ -70,9 +70,10 @@
           shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
         };
 
-        # VM tests (Linux only; need KVM).
+        # Linux only; all but gog are VM tests and need KVM.
         checks = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           calendar = import ./tests/calendar.nix { inherit pkgs self; };
+          gog = import ./tests/gog.nix { inherit pkgs self; };
           fleet-cache = import ./tests/fleet-cache.nix { inherit pkgs self; };
           fleet-hub = import ./tests/fleet-hub.nix { inherit pkgs self; };
         };

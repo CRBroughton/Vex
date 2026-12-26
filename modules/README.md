@@ -22,7 +22,7 @@ Validated against [`schema/manifest.schema.json`](../schema/manifest.schema.json
 | `platforms` | hand | Systems or kernels the module supports. |
 | `optional` | hand | `true`: not auto-imported; hosts opt in via the flake's `nixosModules` / `homeModules`. |
 | `owns` | hand | Raw NixOS / Home Manager options only this module may set, e.g. `services.harmonia`, `systemd.services.vex-build-fleet`. A path covers everything below it; a trailing `*` matches any suffix. |
-| `contributes` | hand | Contribution points it adds to (`unfree`, `firewall`, `nix`). |
+| `contributes` | hand | Contribution points it adds to (`unfree`, `firewall`, `nix`, `gog`). |
 | `options` | **generated** | JSON Schema of the module's `vex.*` options, generated from the Nix declarations. Options that can't be JSON (packages) are marked `x-nix-only`. Run `just manifests` after changing an option; CI fails on a stale manifest. |
 
 `just check-isolation` compares what each module writes against `owns` and `contributes` (see [`checker/`](../checker/README.md)).
@@ -38,6 +38,7 @@ Some settings are shared by nature: firewall ports, allowed unfree packages, bin
 | `vex.contrib.firewall.interfaces.<name>.tcp` / `.udp` | list of ports | the same, on one interface only |
 | `vex.contrib.nix.substituters` | list of URLs | `nix.settings.substituters` |
 | `vex.contrib.nix.trustedPublicKeys` | list of keys | `nix.settings.trusted-public-keys` |
+| `vex.contrib.gog.games.<name>` | `id`, `module`, `enable`, `setup` script | a GOG game `vex-gog` sets up, when `vex.gog` is on |
 
 ```nix
 # modules/<name>/nixos.nix

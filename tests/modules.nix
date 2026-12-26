@@ -204,6 +204,19 @@ let
       && builtins.elem 5232 s.networking.firewall.interfaces.tailscale0.allowedTCPPorts
       && !s.services.openssh.enable
       && !(s.nixpkgs.config ? allowUnfree);
+    standalone-gog-openmw =
+      let
+        has = s: name: builtins.any (p: (p.pname or p.name or "") == name) s.environment.systemPackages;
+        both =
+          (plain [
+            (machine {
+              gog = { };
+              openmw = { };
+            })
+          ]).config;
+        alone = (plain [ (machine { openmw = { }; }) ]).config;
+      in
+      has both "vex-gog" && has both "openmw" && has alone "openmw" && !(has alone "vex-gog");
     laptop-bluetooth-on-boot =
       (plain [ (machine { laptop.bluetoothOnBoot = true; }) ]).config.hardware.bluetooth.powerOnBoot;
 

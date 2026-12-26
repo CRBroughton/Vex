@@ -1,0 +1,29 @@
+{
+  "name": "openmw",
+  "description": "OpenMW: an open-source engine for Morrowind",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable OpenMW, an open-source engine for Morrowind (you need the game's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The openmw package to use.",
+        "x-nix-default": "pkgs.openmw",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}

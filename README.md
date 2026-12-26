@@ -604,6 +604,39 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 | `vex.gaming.steam` | bool | `true` | Steam, with Proton for Windows games (unfree). |
 | `vex.gaming.remotePlay` | bool | `false` | Open the firewall for Steam Remote Play. |
 
+### GOG games (`vex.gog`) — NixOS
+
+`vex-gog` downloads and unpacks games you own on GOG, and sets up those that a Vex module has an engine for (Morrowind, with `vex.openmw`). Your library comes from your GOG account; nothing about it goes in your config. For other Windows games, Heroic or Lutris also run them.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.gog.enable` | bool | `false` | The `vex-gog` command. |
+| `vex.gog.language` | string | `"en"` | Language of the installers; `"de,en"` takes German where there is one. |
+
+```bash
+vex-gog login              # once, in your browser; the session is kept in your home, not in Nix
+vex-gog list               # games you own, and which Vex can set up
+vex-gog install            # choose one from a menu
+vex-gog install morrowind  # or by name (tab completes it), into ~/.local/share/gog/morrowind
+```
+
+To sign in, open the address `vex-gog login` prints. You end up on a blank page: paste its address (with `code=` in it) back into the terminal.
+
+The library is kept for a day; `vex-gog list --refresh` asks GOG again. It has the games with a Windows installer, which is what `vex-gog` downloads.
+
+If GOG's downloads don't work, get the offline installer from gog.com and run `vex-gog install morrowind --from setup.exe` (keep its `.bin` files next to it).
+
+### OpenMW (`vex.openmw`) — NixOS
+
+An open-source engine for Morrowind. You need the game: with `vex.gog` on, `vex-gog install morrowind` gets it from GOG and writes `~/.config/openmw/openmw.cfg` (an old one is kept as `openmw.cfg.bak`); then `openmw` plays it, with no installation wizard. For a copy from elsewhere, run `openmw-wizard`.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.openmw.enable` | bool | `false` | OpenMW. |
+| `vex.openmw.package` | package | `pkgs.openmw` | Which build of it (Nix only). |
+
+On any NixOS machine, with `vex.lib.machine ./vex.json`: `{ "modules": { "gog": {}, "openmw": {} } }`.
+
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 
 | Option | Type | Default | Description |

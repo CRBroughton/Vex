@@ -8,6 +8,7 @@
 #   vex.contrib.firewall.interfaces    -> networking.firewall.interfaces.<name>
 #   vex.contrib.nix.substituters       -> nix.settings.substituters
 #   vex.contrib.nix.trustedPublicKeys  -> nix.settings.trusted-public-keys
+#   vex.contrib.gog.games              -> what vex-gog can install (modules/gog reads it)
 #
 # Package lists (environment.systemPackages, home.packages) are not a
 # contribution point: any module may add to them.
@@ -66,6 +67,35 @@ in
           default = [ ];
           description = "Public keys of extra binary caches to trust.";
         };
+      };
+
+      gog.games = lib.mkOption {
+        default = { };
+        description = "GOG games Vex can set up, by the short name `vex-gog` gives them. Does nothing unless vex.gog is on.";
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = "Whether the module that plays it is on; if not, vex-gog only unpacks the game and says which module it needs.";
+              };
+              module = lib.mkOption {
+                type = lib.types.str;
+                description = "The Vex module that plays it.";
+              };
+              id = lib.mkOption {
+                type = lib.types.str;
+                description = "The game's name on GOG: a regular expression, both extended (Bash) and Perl.";
+              };
+              setup = lib.mkOption {
+                type = lib.types.lines;
+                default = "";
+                description = "Bash run as the user once the game is unpacked, with its directory as $1. May run again.";
+              };
+            };
+          }
+        );
       };
     };
   };

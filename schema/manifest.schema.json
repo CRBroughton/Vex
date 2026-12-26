@@ -37,7 +37,7 @@
     "contributes": {
       "description": "Contribution points (vex.contrib.<point>) the module adds to.",
       "type": "array",
-      "items": { "enum": ["unfree", "firewall", "nix"] }
+      "items": { "enum": ["unfree", "firewall", "nix", "gog"] }
     },
     "options": {
       "description": "JSON Schema of the module's vex.* options. Generated from the Nix declarations by `just manifests`; do not edit by hand.",
