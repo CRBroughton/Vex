@@ -116,14 +116,18 @@ grep -q 'unknown option "waitForBild" (did you mean "waitForBuild"?)' <<<"$out" 
 cp "$tmp/desktop.json" hosts/desktop/vex.json
 pass "vex check accepts the fleet and catches a misspelt option"
 
-# The race fix is wired up: the server publishes built/<host>, agents follow it.
+# The race fix is wired up: the server publishes built/<host>; agents deploy
+# what the server names, or with comin follow built/<host>.
 ov=(--override-input vex "git+file://$repo" --no-write-lock-file)
-[ "$(nix eval --raw ".#nixosConfigurations.desktop.config.services.comin.remotes" "${ov[@]}" \
-  --apply 'rs: (builtins.head rs).branches.main.name' 2>/dev/null)" = built/desktop ] ||
-  fail "desktop's agent does not follow built/desktop"
+[ "$(nix eval --json ".#nixosConfigurations.desktop.config" "${ov[@]}" \
+  --apply 'c: [ c.vex.agent.deployer c.services.comin.enable ]' 2>/dev/null)" = '["vex",false]' ] ||
+  fail "desktop does not deploy what the server built"
+[ "$(nix eval --raw ".#nixosConfigurations.desktop" "${ov[@]}" \
+  --apply 's: (builtins.head (s.extendModules { modules = [ { vex.agent.deployer = "comin"; } ]; }).config.services.comin.remotes).branches.main.name' 2>/dev/null)" = built/desktop ] ||
+  fail "desktop's agent, deploying with comin, does not follow built/desktop"
 [ "$(nix eval --raw ".#nixosConfigurations.server.config.systemd.services.vex-build-fleet.environment.VEX_PUBLISH" "${ov[@]}" 2>/dev/null)" = 1 ] ||
   fail "the server's builder does not publish"
-pass "builder publishes built/<host>; agents follow their own built/ branch"
+pass "builder publishes built/<host>; agents deploy only what was built for them"
 
 # Every machine reports to the hub on the server; the server runs it.
 [ "$(nix eval --raw ".#nixosConfigurations.desktop.config.vex.agent.hubUrl" "${ov[@]}" 2>/dev/null)" = http://server:5001 ] ||
