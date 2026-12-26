@@ -21,16 +21,18 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    programs.steam = lib.mkIf cfg.steam {
-      enable = true;
-      remotePlay.openFirewall = cfg.remotePlay;
+    programs = {
+      steam = lib.mkIf cfg.steam {
+        enable = true;
+        remotePlay.openFirewall = cfg.remotePlay;
+      };
+      gamemode.enable = true;
+      gamescope.enable = true;
     };
     # Steam is unfree: say so, for when only listed unfree packages are allowed.
     vex.contrib.unfree.packages = lib.optionals cfg.steam [
       "steam"
       "steam-unwrapped"
     ];
-    programs.gamemode.enable = true;
-    programs.gamescope.enable = true;
   };
 }

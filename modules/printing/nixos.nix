@@ -8,13 +8,13 @@
 let
   cfg = config.vex.printing;
   drivers = {
-    gutenprint = pkgs.gutenprint; # many Canon, Epson, HP, …
-    hplip = pkgs.hplip; # HP
-    brlaser = pkgs.brlaser; # Brother lasers
-    epson-escpr = pkgs.epson-escpr; # Epson inkjets
-    epson-escpr2 = pkgs.epson-escpr2; # newer Epson inkjets
-    cnijfilter2 = pkgs.cnijfilter2; # Canon PIXMA
-    splix = pkgs.splix; # Samsung lasers
+    inherit (pkgs) gutenprint; # many Canon, Epson, HP, …
+    inherit (pkgs) hplip; # HP
+    inherit (pkgs) brlaser; # Brother lasers
+    inherit (pkgs) epson-escpr; # Epson inkjets
+    inherit (pkgs) epson-escpr2; # newer Epson inkjets
+    inherit (pkgs) cnijfilter2; # Canon PIXMA
+    inherit (pkgs) splix; # Samsung lasers
   };
 in
 {

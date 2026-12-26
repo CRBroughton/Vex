@@ -54,12 +54,14 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    services.upower.enable = true;
-    services.power-profiles-daemon.enable = cfg.power == "power-profiles";
-    services.tlp.enable = cfg.power == "tlp";
-    services.logind.settings.Login = {
-      HandleLidSwitch = cfg.lid;
-      HandleLidSwitchDocked = "ignore";
+    services = {
+      upower.enable = true;
+      power-profiles-daemon.enable = cfg.power == "power-profiles";
+      tlp.enable = cfg.power == "tlp";
+      logind.settings.Login = {
+        HandleLidSwitch = cfg.lid;
+        HandleLidSwitchDocked = "ignore";
+      };
     };
     hardware.bluetooth = {
       enable = cfg.bluetooth;

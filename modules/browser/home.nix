@@ -7,10 +7,12 @@
 
 let
   cfg = config.vex.browser;
-  desktopFile = {
-    firefox = "firefox.desktop";
-    chromium = "chromium-browser.desktop";
-  }.${cfg.browser};
+  desktopFile =
+    {
+      firefox = "firefox.desktop";
+      chromium = "chromium-browser.desktop";
+    }
+    .${cfg.browser};
 in
 {
   options.vex.browser = {

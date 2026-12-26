@@ -42,7 +42,7 @@ let
   hasKey = name: builtins.pathExists (hostsDir + "/${name}/host-key.pub");
   hubUrlHost =
     let
-      url = (((host.modules or { }).agent or { }).hubUrl or null);
+      url = ((host.modules or { }).agent or { }).hubUrl or null;
       m = if url == null then null else builtins.match "[a-z]+://([^:/]+).*" url;
     in
     if m == null then null else builtins.head m;

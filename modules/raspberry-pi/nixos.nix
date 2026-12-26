@@ -37,14 +37,16 @@ in
       }
     ];
 
-    boot.loader.grub.enable = false;
-    boot.loader.generic-extlinux-compatible.enable = true;
-    boot.consoleLogLevel = lib.mkDefault 7;
-    # Serial (GPIO 14/15) and the screen.
-    boot.kernelParams = [
-      "console=ttyS1,115200n8"
-      "console=tty0"
-    ];
+    boot = {
+      loader.grub.enable = false;
+      loader.generic-extlinux-compatible.enable = true;
+      consoleLogLevel = lib.mkDefault 7;
+      # Serial (GPIO 14/15) and the screen.
+      kernelParams = [
+        "console=ttyS1,115200n8"
+        "console=tty0"
+      ];
+    };
 
     # The root partition grows to fill the card once, on the first boot or
     # the first deploy after this. nixpkgs' own (expandOnBoot) reads the

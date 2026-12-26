@@ -30,9 +30,11 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    vex.desktop.niri.enable = cfg.environment == "niri";
-    vex.desktop.noctalia.enable = cfg.environment == "niri";
-    vex.desktop.plasma.enable = cfg.environment == "plasma";
-    vex.desktop.gnome.enable = cfg.environment == "gnome";
+    vex.desktop = {
+      niri.enable = cfg.environment == "niri";
+      noctalia.enable = cfg.environment == "niri";
+      plasma.enable = cfg.environment == "plasma";
+      gnome.enable = cfg.environment == "gnome";
+    };
   };
 }
