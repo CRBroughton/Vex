@@ -42,7 +42,7 @@ install-iso device:
 
 # Check flake for errors
 check:
-    nix flake check
+    nix flake check -L
 
 # Vet, test and build the Go CLI (the Nix build runs the tests too)
 test-cli:
@@ -90,7 +90,7 @@ test-vm:
     nix build .#checks.x86_64-linux.fleet-cache .#checks.x86_64-linux.fleet-hub -L
 # Run the fleet template as a user would: host keys, secret recipients, both machines build
 test-fleet-template:
-    nix shell nixpkgs#jq --command tests/fleet-template.sh
+    nix shell nixpkgs#jq nixpkgs#just --command tests/fleet-template.sh
 
 # Report writes each module makes outside its vex.* namespace (report-only, see checker/)
 check-isolation:
