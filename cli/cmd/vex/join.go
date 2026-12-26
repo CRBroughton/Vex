@@ -141,7 +141,8 @@ func (a asker) ask(flag, question, def string) (string, error) {
 // promptFor is how a question shows on a terminal: a short label, and
 // the question's (parenthesised) hint. Questions without a label show whole.
 func promptFor(flag, question string) (label, hint string) {
-	labels := map[string]string{"name": "Name", "user": "User", "kind": "Kind", "disk": "Disk", "repo": "Repo", "tailscale-oauth": "Tailscale"}
+	labels := map[string]string{"name": "Name", "user": "User", "kind": "Kind", "disk": "Disk", "repo": "Repo", "tailscale-oauth": "Tailscale",
+		"keyboard": "Keys", "timezone": "Zone", "desktop": "Desktop"}
 	label, ok := labels[flag]
 	if !ok {
 		return question, ""

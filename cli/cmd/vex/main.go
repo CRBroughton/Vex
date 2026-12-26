@@ -39,6 +39,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	switch args[0] {
+	case "ls", "list", "inspect", "apply", "rm", "add", "remove", "set", "unset":
+		if isSolo(args[1:]) {
+			return runSolo(args[0], args[1:], stdout, stderr)
+		}
+	}
+	switch args[0] {
+	case "install":
+		return runInstall(args[1:], stdin, stdout, stderr)
 	case "new":
 		return runNew(args[1:], stdin, stdout, stderr)
 	case "check":
@@ -88,6 +96,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  vex new <template> [directory]   start a project from a template")
 	fmt.Fprintf(w, "      templates: %s\n", strings.Join(templates, ", "))
 	fmt.Fprintln(w, "  vex check [fleet directory]      check every hosts/*/vex.json and users/*/vex.json")
+	fmt.Fprintln(w, "  vex install                      install NixOS with Vex on this computer, from the NixOS installer (vex install --help)")
 	fmt.Fprintln(w, "  vex setup <address>              start a fleet: its repo, keys, and the server at <address> (vex setup --help)")
 	fmt.Fprintln(w, "  vex setup --here                 start a fleet with this machine as its server: a fleet of one")
 	fmt.Fprintln(w, "  vex join <address>               add the machine at <address> to your fleet (vex join --help)")

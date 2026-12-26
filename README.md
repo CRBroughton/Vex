@@ -15,7 +15,17 @@ Vex comes in two flavours:
 
 ## Getting Started
 
-Vex is a library, you consume it from your own configuration repository rather than cloning it directly.
+| You are | Start here |
+|---|---|
+| New to NixOS, with a computer to install it on | [Your first Vex computer](docs/start.md) |
+| On NixOS, and want a few modules | [Vex modules on any NixOS machine](#vex-modules-on-any-nixos-machine) |
+| On macOS or Linux, with Nix | [Vex (Home Manager)](#vex-home-manager) |
+| Writing your own NixOS configuration | [VexOS (NixOS)](#vexos-nixos) |
+| Running several machines | [Running a fleet with Vex](docs/fleet.md) |
+
+To get the `vex` command by itself, with flakes enabled: `nix profile install github:CRBroughton/vex`. Apps and settings come from modules, not from `nix profile`.
+
+The two sections below write the Nix by hand. Vex is a library there: you consume it from your own configuration repository rather than cloning it directly.
 
 ### Vex (Home Manager)
 

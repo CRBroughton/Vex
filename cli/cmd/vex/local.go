@@ -281,6 +281,13 @@ func localModules(s *fleet.Standalone) map[string]any {
 	return doc.Modules
 }
 
+// plain is an object as ordinary Go values.
+func plain(o *jsonx.Object) map[string]any {
+	out := map[string]any{}
+	_ = json.Unmarshal(jsonx.Marshal(o), &out)
+	return out
+}
+
 // compact shows a module's options on one line: port=5233 open=tailnet.
 func compact(opts any) string {
 	m, _ := opts.(map[string]any)
@@ -378,6 +385,19 @@ func localListAll(s *fleet.Standalone, cat *catalog.Catalog, w io.Writer) {
 }
 
 func localInspect(s *fleet.Standalone, cat *catalog.Catalog, name string, w, stderr io.Writer) int {
+	var facts []string
+	if m := cat.Modules[name]; m != nil {
+		if ok, why := fleet.Usable(m); !ok {
+			facts = append(facts, "outside a fleet: no, "+why)
+		}
+	}
+	cur, _ := localModules(s)[name].(map[string]any)
+	return inspectModule(cat, name, cur, facts, w, stderr)
+}
+
+// inspectModule shows a module, more facts about it, and its options with
+// the values cur sets.
+func inspectModule(cat *catalog.Catalog, name string, cur map[string]any, more []string, w, stderr io.Writer) int {
 	m := cat.Modules[name]
 	if m == nil {
 		fmt.Fprintf(stderr, "✗ unknown module %q (vex ls -a lists them)\n", name)
@@ -391,13 +411,10 @@ func localInspect(s *fleet.Standalone, cat *catalog.Catalog, name string, w, std
 	if len(m.Contributes) > 0 {
 		facts = append(facts, "contributes: "+strings.Join(m.Contributes, ", "))
 	}
-	if ok, why := fleet.Usable(m); !ok {
-		facts = append(facts, "outside a fleet: no, "+why)
-	}
+	facts = append(facts, more...)
 	if len(facts) > 0 {
 		fmt.Fprintln(w, strings.Join(facts, "   "))
 	}
-	cur, _ := localModules(s)[name].(map[string]any)
 	fmt.Fprintln(w)
 	t := table(w)
 	fmt.Fprintln(t, "OPTION\tVALUE\tDEFAULT\tALLOWED")
@@ -546,6 +563,21 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 		printChanges(in, stdout)
 		printOverlaps(in, nil, stdout)
 	}
+	switched, code := buildAndSwitch(root, host, dry, stdout, stderr)
+	if switched {
+		fmt.Fprintln(stdout)
+		localList(s, cat, stdout)
+	}
+	return code
+}
+
+// buildAndSwitch builds a machine of the flake at root, shows how its
+// packages change, and (unless dry) switches this machine to it.
+func buildAndSwitch(root, host string, dry bool, stdout, stderr io.Writer) (switched bool, code int) {
+	fail := func(format string, args ...any) (bool, int) {
+		fmt.Fprintf(stderr, "✗ "+format+"\n", args...)
+		return false, 1
+	}
 	attr := fmt.Sprintf("%s#nixosConfigurations.%q.config.system.build.toplevel", root, host)
 	fmt.Fprintf(stdout, "building %s…\n", host)
 	out, err := localRun(true, stderr, "nix", "build", "--no-link", "--print-out-paths", attr)
@@ -555,7 +587,7 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 	current, _ := filepath.EvalSymlinks("/run/current-system")
 	if out == current {
 		fmt.Fprintf(stdout, "no changes: this machine already runs it\n")
-		return 0
+		return false, 0
 	}
 	if diff, err := localRun(false, stderr, "nix", "store", "diff-closures", "/run/current-system", out); err == nil {
 		if diff == "" {
@@ -569,7 +601,7 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 	}
 	if dry {
 		fmt.Fprintf(stdout, "dry run: built, not switched (%s)\n", out)
-		return 0
+		return false, 0
 	}
 	sudo := func(args ...string) []string {
 		if os.Geteuid() == 0 {
@@ -586,9 +618,8 @@ func localApply(s *fleet.Standalone, cat *catalog.Catalog, host string, dry bool
 			return fail("switch failed (%v); the previous system is still in the boot menu", err)
 		}
 	}
-	fmt.Fprintf(stdout, "✓ switched\n\n")
-	localList(s, cat, stdout)
-	return 0
+	fmt.Fprintf(stdout, "✓ switched\n")
+	return true, 0
 }
 
 // changedModules are the modules in vex.json or in the running system.
