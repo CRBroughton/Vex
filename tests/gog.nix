@@ -1,6 +1,7 @@
 # vex.gog and vex.openmw on plain NixOS machines (vex.lib.machine, no
 # fleet): vex-gog lists the user's library, downloads, unpacks, and sets up
-# Morrowind. GOG, the installer and the menu are stand-ins;
+# Morrowind and Diablo. GOG, the installer, the menu and DevilutionX are
+# stand-ins;
 # openmw-iniimporter is the real one.
 #
 #   nix build .#checks.x86_64-linux.gog -L
@@ -59,12 +60,19 @@ let
     touch "$out/Bin Dir/Game.exe"
     mkdir -p "$out/more"
     touch "$out/more/More.exe"
+    # The empty one is a link GOG's installer would make.
+    mkdir -p "$out/a" "$out/hellfire"
+    touch "$out/a/diabdat.mpq"
+    echo data > "$out/DIABDAT.MPQ"
+    echo data > "$out/hellfire/hellfire.mpq"
     printf '[Archives]\r\nArchive 0=Tribunal.bsa\r\nArchive 1=Bloodmoon.bsa\r\n[Weather]\r\nSunrise Time=6\r\n' \
       > "$out/app/Morrowind.ini"
   '';
 
   # Chooses the line that has $PICK in it.
   fzf = pkgs.writeShellScriptBin "fzf" ''grep -- "$PICK"'';
+
+  devilutionx = pkgs.writeShellScriptBin "devilutionx" ''echo "$*" > "$HOME/devilution-played"'';
 
   # Says what Proton was asked to do.
   steam.buildRuntimeEnv =
@@ -90,7 +98,12 @@ let
             nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
             nixpkgs.overlays = [
               (_: _: {
-                inherit innoextract fzf steam;
+                inherit
+                  innoextract
+                  fzf
+                  steam
+                  devilutionx
+                  ;
                 lgogdownloader = lgogdownloader // {
                   version = "3.21";
                 };
@@ -112,6 +125,10 @@ let
   };
   withoutOpenmw = vexGog { gog = { }; };
   withProton = vexGog { gog.proton = true; };
+  withDevilutionx = vexGog {
+    gog.proton = true;
+    devilutionx = { };
+  };
   withOpengl = vexGog {
     gog.proton = true;
     gog.opengl = [ "fallout_game" ];
@@ -163,10 +180,10 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== tab completion does not ask GOG"
     fresh complete
-    [ "$(vex-gog _names)" = morrowind ] || fail "names without a library"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo morrowind " ] || fail "names without a library"
     [ ! -e "$HOME/args" ] || fail "asked GOG"
     vex-gog list > /dev/null
-    [ "$(vex-gog _names | tr '\n' ' ')" = "fallout_game morrowind stardew_valley " ] || fail "names"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo fallout_game morrowind stardew_valley " ] || fail "names"
     done=$(fish -c 'source ${withOpenmw}/share/fish/vendor_completions.d/vex-gog.fish; complete -C "vex-gog install st"')
     [ "$done" = stardew_valley ] || fail "fish: $done"
     done=$(${pkgs.lib.getExe pkgs.bashInteractive} -c '
@@ -290,6 +307,24 @@ pkgs.runCommand "vex-gog-test"
     [ ! -e "$prefix" ] || fail "saves kept"
     [ -d "$HOME/$games/stardew_valley" ] || fail "another game deleted"
     refuses $gog uninstall fallout_game --yes
+
+    echo "== Diablo: on DevilutionX rather than Proton, with the files of both games"
+    fresh diablo
+    data=$HOME/.local/share/diasurgical/devilution
+    mkdir -p "$data"
+    echo mine > "$data/hellfire.mpq"
+    ${withDevilutionx}/bin/vex-gog install diablo
+    [ "$(readlink "$data/diabdat.mpq")" = "$HOME/$games/diablo/DIABDAT.MPQ" ] || fail "Diablo not linked"
+    [ "$(cat "$data/hellfire.mpq")" = mine ] || fail "own file replaced"
+    rm "$data/hellfire.mpq"
+    ${withDevilutionx}/bin/vex-gog setup diablo
+    [ "$(cat "$data/hellfire.mpq")" = data ] || fail "Hellfire not linked"
+    [ ! -e "$data/hfmonk.mpq" ] || fail "a file that is not there"
+    ! grep -q Actions "$HOME/.local/share/applications/vex-gog-diablo.desktop" || fail "Proton's parts in the menu"
+    ${withDevilutionx}/bin/vex-gog play diablo
+    [ -e "$HOME/devilution-played" ] && [ ! -e "$HOME/played" ] || fail "not DevilutionX"
+    ${withProton}/bin/vex-gog play diablo
+    [ -e "$HOME/played" ] || fail "not Proton with the module off"
 
     echo "== openmw off: unpacked, and set up once it is on"
     fresh off

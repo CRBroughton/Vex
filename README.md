@@ -616,7 +616,7 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind, with `vex.openmw`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -655,6 +655,17 @@ An open-source engine for Morrowind. You need the game: with `vex.gog` on, `vex-
 | `vex.openmw.package` | package | `pkgs.openmw` | Which build of it (Nix only). |
 
 On any NixOS machine, with `vex.lib.machine ./vex.json`: `{ "modules": { "gog": {}, "openmw": {} } }`.
+
+### DevilutionX (`vex.devilutionx`) — NixOS
+
+An engine for Diablo and Hellfire. You need the game: with `vex.gog` on, `vex-gog install diablo` gets it from GOG and links its files into `~/.local/share/diasurgical/devilution`, where saves go too. If you installed Diablo before turning this on, run `vex-gog setup diablo`. For a copy from elsewhere, put its `.mpq` files there yourself.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.devilutionx.enable` | bool | `false` | DevilutionX. |
+| `vex.devilutionx.package` | package | `pkgs.devilutionx` | Which build of it (Nix only). |
+
+Its licence counts as unfree, so a machine that uses `vex.lib.machine` has to allow it (`nixpkgs.config.allowUnfree`). There is no ready-made build: it compiles for a few minutes.
 
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 
