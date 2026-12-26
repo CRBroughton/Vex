@@ -1,0 +1,45 @@
+{
+  "name": "syncthing",
+  "description": "Syncthing: folders in sync between machines",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "services.syncthing"
+  ],
+  "contributes": [
+    "firewall"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Syncthing, keeping folders in sync between machines.",
+        "type": "boolean"
+      },
+      "open": {
+        "default": "tailnet",
+        "description": "Where other devices may reach it: \"tailnet\" (fleet machines; others\ngo through Syncthing's relays) or \"everywhere\" (direct on the local\nnetwork too).",
+        "enum": [
+          "tailnet",
+          "everywhere"
+        ]
+      },
+      "user": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Whose files: Syncthing runs as this user, in their home. Set its folders up at http://127.0.0.1:8384."
+      }
+    },
+    "type": "object"
+  }
+}

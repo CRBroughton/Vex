@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CRBroughton/Vex/schema/fleet.schema.json",
+  "title": "Vex fleet access",
+  "description": "fleet.json at the fleet repo's root: who may `ssh vex@<server>`, and which hosts they may see and change. Read by the server at every login, so a change applies once it is pushed.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "people": {
+      "description": "Person name to their access.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["keys", "hosts"],
+        "additionalProperties": false,
+        "properties": {
+          "keys": { "description": "SSH public keys, as in authorized_keys.", "type": "array", "items": { "type": "string", "pattern": "^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/=]+( .*)?$" }, "minItems": 1 },
+          "hosts": { "description": "Hosts they may see and change; \"*\" for every host, which also makes them an admin (every user, the whole activity feed).", "type": "array", "items": { "type": "string", "pattern": "^(\\*|[a-z0-9][a-z0-9-]*)$" }, "uniqueItems": true },
+          "users": { "description": "users/<name>/vex.json they may change, besides admins.", "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "email": { "description": "For their commits; defaults to <name>@vex.", "type": "string" }
+        }
+      }
+    }
+  }
+}

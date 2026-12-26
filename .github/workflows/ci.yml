@@ -16,6 +16,7 @@ jobs:
       - run: nix run nixpkgs#just -- lint-check
       - run: nix run nixpkgs#just -- dead-check
       - run: nix run nixpkgs#just -- check
+      - run: nix run nixpkgs#just -- check-manifests
 
   # Proves Vex (mkUser / home-manager) evaluates and builds on a plain Nix runner
   test-home:
@@ -32,6 +33,55 @@ jobs:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-os
+
+  # Proves the fleet modules (vex.server, vex.agent) evaluate
+  test-os-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-os-server
+
+  # Vets, tests and builds the Go CLI
+  test-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-cli
+
+  # Proves data-driven hosts and users (vex.json) evaluate, on Linux and macOS
+  test-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-data
+
+  # Regression test for the fleet builder (eval failures, built/<host> publishing)
+  test-builder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-builder
+
+  # Proves the fleet template (nix flake init -t vex#fleet) evaluates for both machines
+  test-fleet-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-fleet-template
+
+  # Isolation report: writes each module makes outside its vex.* namespace.
+  # Report-only; shown in the job summary. Fails only if evaluation fails.
+  check-isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- check-isolation >> "$GITHUB_STEP_SUMMARY"
 
   # Proves Vex (mkUser / home-manager) evaluates and builds on macOS
   test-home-darwin:

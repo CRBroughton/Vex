@@ -1,0 +1,14 @@
+{
+  "modules": {
+    "git": {
+      "userName": "Ada Example",
+      "userEmail": "ada@example.com",
+      "signing": { "enable": true }
+    },
+    "neovim": {},
+    "ai": { "model": "qwen2.5-coder:14b" },
+    "desktop": {
+      "niri": { "terminal": { "fontSize": 16 } }
+    }
+  }
+}

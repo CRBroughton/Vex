@@ -42,7 +42,14 @@ install-iso device:
 
 # Check flake for errors
 check:
-    nix flake check
+    nix flake check -L
+
+# Vet, test and build the Go CLI (the Nix build runs the tests too)
+test-cli:
+    cd cli && nix shell nixpkgs#go --command go vet ./...
+    cd cli && nix shell nixpkgs#go --command go test ./...
+    nix build .#vex --no-link
+    VEX=$(nix build .#vex --no-link --print-out-paths) && "$VEX/bin/vex" check templates/fleet && "$VEX/bin/vex" check playground
 
 # Build the Vex Home activation package (proves mkUser evaluates/builds)
 test-home:
@@ -52,13 +59,55 @@ test-home:
 test-home-darwin:
     cd playground && nix build '.#homeConfigurations.demo-darwin.activationPackage'
 
-# Build the VexOS system, evaluation only (proves mkHost evaluates)
+# Build the VexOS system, evaluation only (proves mkHost evaluates, with no import-from-derivation)
 test-os:
-    cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run
+    cd playground && nix build '.#nixosConfigurations.demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
 
-# Format all Nix files
+# Build the fleet server host, evaluation only (proves vex.server and vex.agent evaluate)
+test-os-server:
+    cd playground && nix build '.#nixosConfigurations.server.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
+
+# Switch every module on and check it sets what it says (evaluation only)
+test-modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    failed=$(nix eval --impure --json --file tests/modules.nix)
+    [ "$failed" = "[]" ] || { echo "failed: $failed"; exit 1; }
+    echo "modules: all checks pass"
+
+# Evaluate the data-driven playground host and the data-driven macOS user (no IFD)
+test-data:
+    cd playground && nix build '.#nixosConfigurations.data-demo.config.system.build.toplevel' --dry-run --option allow-import-from-derivation false
+    cd playground && nix eval --raw '.#homeConfigurations.ada-mac.activationPackage.drvPath' --option allow-import-from-derivation false
+
+
+
+# Regression test for the fleet builder script (fixture fleet, local bare repo)
+test-builder:
+    nix shell nixpkgs#jq --command tests/build-fleet.sh
+# VM tests: fleet cache (substitution, signatures, firewall) and fleet hub (signed reports, events) (need KVM; also run by `check`)
+test-vm:
+    nix build .#checks.x86_64-linux.fleet-cache .#checks.x86_64-linux.fleet-hub -L
+# Run the fleet template as a user would: host keys, secret recipients, both machines build
+test-fleet-template:
+    nix shell nixpkgs#jq nixpkgs#just --command tests/fleet-template.sh
+
+# Report writes each module makes outside its vex.* namespace (report-only, see checker/)
+check-isolation:
+    nix shell nixpkgs#jq --command checker/report.sh
+
+# Regenerate each module manifest's `options` block from its Nix option declarations
+manifests:
+    nix shell nixpkgs#jq nixpkgs#check-jsonschema --command checker/manifests.sh --write
+
+# Fail if any manifest is stale or does not match schema/manifest.schema.json (CI-safe)
+check-manifests:
+    nix shell nixpkgs#jq nixpkgs#check-jsonschema --command checker/manifests.sh
+
+# Format all Nix and Go files
 fmt:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt {} +
+    nix shell nixpkgs#go --command gofmt -w cli
 
 # Lint all Nix files, auto-fixing what statix can
 lint:
@@ -71,6 +120,7 @@ dead:
 # Verify formatting without writing changes (CI-safe)
 fmt-check:
     nix shell nixpkgs#nixfmt --command find . -name '*.nix' -exec nixfmt --check {} +
+    test -z "$(nix shell nixpkgs#go --command gofmt -l cli)"
 
 # Verify lint without writing changes (CI-safe)
 lint-check:
@@ -86,8 +136,14 @@ ci:
     just lint
     just dead
     just check
+    just check-manifests
     just test-home
     just test-os
+    just test-os-server
+    just test-data
+    just test-cli
+    just test-fleet-template
+    just test-builder
     just test-home-darwin
 
 # Run all checks without modifying files (use in CI pipelines)
@@ -96,8 +152,14 @@ ci-check:
     just lint-check
     just dead-check
     just check
+    just check-manifests
     just test-home
     just test-os
+    just test-os-server
+    just test-data
+    just test-cli
+    just test-fleet-template
+    just test-builder
     just test-home-darwin
 
 # Update flake inputs

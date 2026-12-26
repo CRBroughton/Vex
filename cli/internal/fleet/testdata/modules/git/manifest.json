@@ -1,0 +1,4 @@
+{"name":"git","description":"Git","platforms":["linux","darwin"],"optional":false,"owns":[],"contributes":[],
+ "options":{"type":"object","additionalProperties":false,"properties":{
+   "enable":{"type":"boolean","default":false},
+   "userName":{"type":"string"},"userEmail":{"type":"string"}}}}

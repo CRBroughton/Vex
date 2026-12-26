@@ -1,0 +1,3 @@
+{"name":"agent","description":"Agent","platforms":["linux"],"optional":false,"owns":[],"contributes":[],
+ "options":{"type":"object","additionalProperties":false,"required":["repo"],"properties":{
+   "repo":{"type":"string"},"hubUrl":{"type":"string"}}}}

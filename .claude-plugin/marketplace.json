@@ -1,0 +1,13 @@
+{
+  "name": "vex",
+  "owner": {
+    "name": "CRBroughton"
+  },
+  "plugins": [
+    {
+      "name": "vex",
+      "source": "./claude",
+      "description": "Run a Vex fleet with Claude: list the modules your machines can have, and set them up step by step."
+    }
+  ]
+}

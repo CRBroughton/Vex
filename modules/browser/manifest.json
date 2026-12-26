@@ -1,0 +1,39 @@
+{
+  "name": "browser",
+  "description": "Web browser: Firefox or Chromium, as the default",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "programs.firefox",
+    "programs.chromium",
+    "xdg.mimeApps",
+    "home.sessionVariables.BROWSER"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "browser": {
+        "default": "firefox",
+        "description": "Which browser: \"firefox\" or \"chromium\".",
+        "enum": [
+          "firefox",
+          "chromium"
+        ]
+      },
+      "default": {
+        "default": true,
+        "description": "Whether it opens web links (the default browser).",
+        "type": "boolean"
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable a web browser.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}
