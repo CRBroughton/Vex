@@ -159,6 +159,11 @@ func TestSetup(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", f.github).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	// Or git tidies up after a push, in the background, while t.TempDir is
+	// being deleted.
+	if out, err := exec.Command("git", "-C", f.github, "config", "receive.autoGC", "false").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	fleet := filepath.Join(t.TempDir(), "fleet")
 	var out strings.Builder
 	// name, user, disk (only one), repo, Tailscale, wipe confirmation
@@ -314,6 +319,11 @@ func TestSetupHere(t *testing.T) {
 
 	f := &fakeSetup{t: t, github: filepath.Join(t.TempDir(), "gh.git")}
 	if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", f.github).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	// Or git tidies up after a push, in the background, while t.TempDir is
+	// being deleted.
+	if out, err := exec.Command("git", "-C", f.github, "config", "receive.autoGC", "false").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	var out strings.Builder
