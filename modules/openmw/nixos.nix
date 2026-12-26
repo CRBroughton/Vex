@@ -23,6 +23,7 @@ in
     vex.contrib.gog.games.morrowind = {
       inherit (cfg) enable;
       module = "openmw";
+      play = lib.getExe' cfg.package "openmw";
       # GOG's own name ends in _game; its older one did not.
       id = "the_elder_scrolls_iii_morrowind_goty_edition(_game)?";
       setup = ''
@@ -63,7 +64,7 @@ in
         else
           sed -i 's/^firstrun=true$/firstrun=false/' "$launcher"
         fi
-        echo "OpenMW is set up. To play: openmw (or openmw-launcher, for settings and mods)"
+        echo "OpenMW is set up; for settings and mods: openmw-launcher"
       '';
     };
   };

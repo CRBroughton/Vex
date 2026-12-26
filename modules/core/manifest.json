@@ -104,6 +104,10 @@
                       "description": "The Vex module that plays it.",
                       "type": "string"
                     },
+                    "play": {
+                      "description": "The program that starts it.",
+                      "type": "string"
+                    },
                     "setup": {
                       "default": "",
                       "description": "Bash run as the user once the game is unpacked, with its directory as $1. May run again.",
@@ -112,7 +116,8 @@
                   },
                   "required": [
                     "id",
-                    "module"
+                    "module",
+                    "play"
                   ],
                   "type": "object"
                 },

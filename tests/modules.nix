@@ -217,6 +217,13 @@ let
         alone = (plain [ (machine { openmw = { }; }) ]).config;
       in
       has both "vex-gog" && has both "openmw" && has alone "openmw" && !(has alone "vex-gog");
+    standalone-gog-proton =
+      let
+        s = (plain [ (machine { gog.proton = true; }) ]).config;
+      in
+      s.hardware.graphics.enable32Bit
+      && !(s.nixpkgs.config ? allowUnfree)
+      && builtins.isString s.system.build.toplevel.drvPath;
     laptop-bluetooth-on-boot =
       (plain [ (machine { laptop.bluetoothOnBoot = true; }) ]).config.hardware.bluetooth.powerOnBoot;
 

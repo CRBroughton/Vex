@@ -34,6 +34,8 @@ let
 
   innoextract = pkgs.writeShellScriptBin "innoextract" ''
     [ ! -e "$HOME/broken-installer" ] || exit 1
+    # The real one needs it for older installers.
+    command -v unar > /dev/null || exit 1
     while [ $# -gt 1 ]; do
       [ "$1" != --output-dir ] || out=$2
       shift
@@ -41,12 +43,42 @@ let
     [ -f "$1" ] || exit 1
     mkdir -p "$out/app/Data Files"
     touch "$out/app/Data Files/"{Morrowind,Tribunal,Bloodmoon}.{esm,bsa}
+    printf '{"gameId":"2","rootGameId":"1","name":"A DLC","playTasks":[]}' > "$out/goggame-2.info"
+    cat > "$out/goggame-1.info" <<'INFO'
+    {"gameId":"1","rootGameId":"1","name":"The Game","playTasks":[
+      {"type":"URLTask","link":"x"},
+      {"type":"FileTask","category":"game","isPrimary":true,"path":"BIN dir\\game.exe","workingDir":"APP","arguments":"-conf \"..\\a b.conf\" -x"},
+      {"type":"FileTask","category":"launcher","path":"no.exe"},
+      {"type":"FileTask","category":"game","isHidden":true,"path":"no.exe"},
+      {"type":"FileTask","name":"The Expansion","path":"More\\more.exe","workingDir":""}]}
+    INFO
+    mkdir -p "$out/__redist/ISI"
+    touch "$out/__redist/ISI/scriptinterpreter.exe" "$out/goggame-1.script"
+    mkdir -p "$out/Bin Dir"
+    touch "$out/Bin Dir/dxcfg.exe"
+    touch "$out/Bin Dir/Game.exe"
+    mkdir -p "$out/more"
+    touch "$out/more/More.exe"
     printf '[Archives]\r\nArchive 0=Tribunal.bsa\r\nArchive 1=Bloodmoon.bsa\r\n[Weather]\r\nSunrise Time=6\r\n' \
       > "$out/app/Morrowind.ini"
   '';
 
   # Chooses the line that has $PICK in it.
   fzf = pkgs.writeShellScriptBin "fzf" ''grep -- "$PICK"'';
+
+  # Says what Proton was asked to do.
+  steam.buildRuntimeEnv =
+    args:
+    pkgs.writeShellScriptBin args.executableName ''
+      case "$2" in
+        *scriptinterpreter.exe)
+          echo "$*" >> "$HOME/steps"
+          exit
+          ;;
+      esac
+      printf '%s\n' "$PWD" "$UMU_ID $WINEDLLOVERRIDES" "$STEAM_COMPAT_DATA_PATH" "$@" > "$HOME/played"
+      echo "opengl=$PROTON_USE_WINED3D" > "$HOME/drawn"
+    '';
 
   # The vex-gog of a machine with these modules.
   vexGog =
@@ -58,7 +90,7 @@ let
             nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
             nixpkgs.overlays = [
               (_: _: {
-                inherit innoextract fzf;
+                inherit innoextract fzf steam;
                 lgogdownloader = lgogdownloader // {
                   version = "3.21";
                 };
@@ -79,11 +111,17 @@ let
     openmw = { };
   };
   withoutOpenmw = vexGog { gog = { }; };
+  withProton = vexGog { gog.proton = true; };
+  withOpengl = vexGog {
+    gog.proton = true;
+    gog.opengl = [ "fallout_game" ];
+  };
 in
 pkgs.runCommand "vex-gog-test"
   {
     nativeBuildInputs = [
       withOpenmw
+      pkgs.desktop-file-utils
       pkgs.fish
       pkgs.util-linux
     ];
@@ -109,7 +147,7 @@ pkgs.runCommand "vex-gog-test"
     fresh list
     list=$(vex-gog list)
     has '^morrowind +ready to play with openmw$' "$list"
-    has '^fallout_game *$' "$list"
+    has '^fallout_game +needs vex.gog.proton' "$list"
     [ "$(wc -l <<< "$list")" = 3 ] || fail "not three games: $list"
     vex-gog list > /dev/null
     [ "$(wc -l < "$HOME/lists")" = 1 ] || fail "asked GOG again"
@@ -142,6 +180,7 @@ pkgs.runCommand "vex-gog-test"
     fresh menu
     PICK=morrowind script -qec "vex-gog install" /dev/null
     [ -s "$HOME/$conf" ] || fail "not set up"
+    grep -qx 'Exec=vex-gog play morrowind' "$HOME/.local/share/applications/vex-gog-morrowind.desktop" || fail "not in the menu"
     has '^morrowind +installed, ready' "$(vex-gog list)"
     PICK=nothing-chosen refuses script -qec "vex-gog install" /dev/null
 
@@ -173,9 +212,84 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== a game Vex does not know is unpacked"
     said=$(vex-gog install fallout_game)
-    has "no setup for this game" "$said"
+    has "set vex.gog.proton" "$said"
     [ -d "$HOME/$games/fallout_game/app" ] || fail "not unpacked"
     grep -qxF '^fallout_game$' "$HOME/args" || fail "asked for another game"
+
+    echo "== and says so before downloading"
+    fresh warned
+    said=$(echo n | script -qec "vex-gog install fallout_game" /dev/null) && fail "downloaded after a no"
+    has "Windows game" "$said"
+    [ ! -e "$HOME/args" ] || fail "asked GOG after a no"
+    echo y | script -qec "vex-gog install fallout_game" /dev/null
+    [ -d "$HOME/$games/fallout_game/app" ] || fail "not unpacked after a yes"
+
+    echo "== Windows games do not play without Proton"
+    refuses vex-gog play fallout_game
+    [ ! -e "$HOME/.local/share/applications/vex-gog-fallout_game.desktop" ] || fail "in the menu anyway"
+
+    echo "== Proton: no warning, in the menu, and started as GOG says"
+    fresh proton
+    has '^fallout_game +runs with Proton$' "$(${withProton}/bin/vex-gog list)"
+    said=$(${withProton}/bin/vex-gog install fallout_game 2>&1)
+    has "To play: vex-gog play fallout_game" "$said"
+    ! grep -q "Windows game" <<< "$said" || fail "warned anyway: $said"
+    entry=$HOME/.local/share/applications/vex-gog-fallout_game.desktop
+    desktop-file-validate "$entry"
+    grep -qx "Name=The Game" "$entry" || fail "not the game's name"
+    ${withProton}/bin/vex-gog play fallout_game
+    dir=$HOME/$games/fallout_game
+    printf '%s\n' "$dir/app" "umu-1 ddraw=n,b" "$HOME/.local/share/vex-gog/prefixes/fallout_game" waitforexitandrun "$dir/Bin Dir/Game.exe" -conf '..\a b.conf' -x > expected
+    diff expected "$HOME/played" || fail "not started as GOG says"
+    [ "$(wc -l < "$HOME/steps")" = 1 ] || fail "GOG's installer steps not run once"
+    has '/ProductId=1 ' "$(cat "$HOME/steps")"
+    grep -qF '/DIR=Z:\' "$HOME/steps" || fail "not a Windows path"
+    ${withProton}/bin/vex-gog play fallout_game
+    [ "$(wc -l < "$HOME/steps")" = 1 ] || fail "GOG's installer steps run again"
+    refuses ${withProton}/bin/vex-gog play stardew_valley
+
+    echo "== a game in several parts"
+    grep -qx "Actions=part2;" "$entry" || fail "parts not in the menu"
+    grep -qx "Name=The Expansion" "$entry" || fail "part not named"
+    grep -qx "Exec=vex-gog play fallout_game 2" "$entry" || fail "part not started from the menu"
+    ${withProton}/bin/vex-gog play fallout_game 2
+    [ "$(head -1 "$HOME/played")" = "$dir/more" ] || fail "part not started in its own directory"
+    grep -qxF "$dir/more/More.exe" "$HOME/played" || fail "wrong part"
+    PICK=Expansion script -qec "${withProton}/bin/vex-gog play fallout_game" /dev/null
+    grep -qxF "$dir/more/More.exe" "$HOME/played" || fail "chosen part not started"
+    rm "$HOME/played"
+    PICK=Expansion script -qec "${withProton}/bin/vex-gog play" /dev/null
+    grep -qxF "$dir/more/More.exe" "$HOME/played" || fail "not started from the list of games"
+    PICK="The Game" script -qec "${withProton}/bin/vex-gog play" /dev/null
+    grep -qxF "$dir/Bin Dir/Game.exe" "$HOME/played" || fail "main part not started from the list"
+    refuses ${withProton}/bin/vex-gog play < /dev/null
+    refuses ${withProton}/bin/vex-gog play fallout_game 3
+    refuses ${withProton}/bin/vex-gog play fallout_game x
+
+    echo "== OpenGL, only for the games it is set for"
+    grep -qx "opengl=" "$HOME/drawn" || fail "OpenGL without being asked"
+    ${withOpengl}/bin/vex-gog play fallout_game
+    grep -qx "opengl=1" "$HOME/drawn" || fail "not OpenGL"
+
+    echo "== uninstall: asks, keeps the Windows drive and other games"
+    gog=${withProton}/bin/vex-gog
+    prefix=$HOME/.local/share/vex-gog/prefixes/fallout_game
+    mkdir -p "$prefix"
+    touch "$prefix/save"
+    $gog install stardew_valley > /dev/null
+    refuses $gog uninstall fallout_game < /dev/null
+    echo n | script -qec "$gog uninstall fallout_game" /dev/null && fail "uninstalled after a no"
+    [ -d "$dir" ] || fail "deleted without a yes"
+    refuses $gog uninstall fallout_game --everything
+    refuses $gog uninstall .. --yes
+    [ "$($gog _installed | tr '\n' ' ')" = "fallout_game stardew_valley " ] || fail "installed games"
+    echo y | script -qec "$gog uninstall fallout_game" /dev/null
+    [ ! -e "$dir" ] && [ ! -e "$entry" ] || fail "not all deleted"
+    [ -e "$prefix/save" ] || fail "saves deleted"
+    $gog uninstall fallout_game --saves --yes
+    [ ! -e "$prefix" ] || fail "saves kept"
+    [ -d "$HOME/$games/stardew_valley" ] || fail "another game deleted"
+    refuses $gog uninstall fallout_game --yes
 
     echo "== openmw off: unpacked, and set up once it is on"
     fresh off

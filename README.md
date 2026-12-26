@@ -606,21 +606,30 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads and unpacks games you own on GOG, and sets up those that a Vex module has an engine for (Morrowind, with `vex.openmw`). Your library comes from your GOG account; nothing about it goes in your config. For other Windows games, Heroic or Lutris also run them.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind, with `vex.openmw`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `vex.gog.enable` | bool | `false` | The `vex-gog` command. |
 | `vex.gog.language` | string | `"en"` | Language of the installers; `"de,en"` takes German where there is one. |
+| `vex.gog.proton` | bool | `false` | Play Windows games with Proton (a 3 GB or so download; x86_64). |
+| `vex.gog.opengl` | list | `[]` | Games to draw with OpenGL rather than Vulkan, for those that crash or hang the graphics driver; named as in `vex-gog list`. |
 
 ```bash
 vex-gog login              # once, in your browser; the session is kept in your home, not in Nix
 vex-gog list               # games you own, and which Vex can set up
 vex-gog install            # choose one from a menu
 vex-gog install morrowind  # or by name (tab completes it), into ~/.local/share/gog/morrowind
+vex-gog play               # choose an installed game from a menu
+vex-gog play morrowind     # or by name; it is in your desktop's menu too
+vex-gog uninstall morrowind  # asks first; a Windows game's C: drive stays unless you add --saves
 ```
 
 To sign in, open the address `vex-gog login` prints. You end up on a blank page: paste its address (with `code=` in it) back into the terminal.
+
+Some games are several programs, such as one for each expansion: `vex-gog play` lists each, and in the desktop's menu they are under a right click.
+
+Each Windows game has its own `C:` drive in `~/.local/share/vex-gog/prefixes/<game>` (about 700 MB), and many keep their saves there. The first start also runs the steps GOG's installer would (registry settings, mostly). Not every game works, and there are no updates, cloud saves or DLC: for those, use Heroic.
 
 The library is kept for a day; `vex-gog list --refresh` asks GOG again. It has the games with a Windows installer, which is what `vex-gog` downloads.
 

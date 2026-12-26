@@ -88,6 +88,10 @@ in
                 type = lib.types.str;
                 description = "The game's name on GOG: a regular expression, both extended (Bash) and Perl.";
               };
+              play = lib.mkOption {
+                type = lib.types.str;
+                description = "The program that starts it.";
+              };
               setup = lib.mkOption {
                 type = lib.types.lines;
                 default = "";

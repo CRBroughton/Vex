@@ -38,7 +38,7 @@ Some settings are shared by nature: firewall ports, allowed unfree packages, bin
 | `vex.contrib.firewall.interfaces.<name>.tcp` / `.udp` | list of ports | the same, on one interface only |
 | `vex.contrib.nix.substituters` | list of URLs | `nix.settings.substituters` |
 | `vex.contrib.nix.trustedPublicKeys` | list of keys | `nix.settings.trusted-public-keys` |
-| `vex.contrib.gog.games.<name>` | `id`, `module`, `enable`, `setup` script | a GOG game `vex-gog` sets up, when `vex.gog` is on |
+| `vex.contrib.gog.games.<name>` | `id`, `module`, `enable`, `setup` script, `play` program | a GOG game `vex-gog` sets up, when `vex.gog` is on |
 
 ```nix
 # modules/<name>/nixos.nix
