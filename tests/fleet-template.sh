@@ -12,7 +12,7 @@
 # Needs: nix, just, ssh-keygen. Run from the repo root: just test-fleet-template
 set -euo pipefail
 
-repo=$PWD
+repo=$PWD # given to nix with shallow=1: CI checks out one commit only
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -72,13 +72,13 @@ git init -q && git add -A
 for host in server desktop; do
   nix build ".#nixosConfigurations.$host.config.system.build.toplevel" --dry-run \
     --option allow-import-from-derivation false \
-    --override-input vex "git+file://$repo" --no-write-lock-file 2>"$tmp/err" ||
+    --override-input vex "git+file://$repo?shallow=1" --no-write-lock-file 2>"$tmp/err" ||
     { cat "$tmp/err" >&2; fail "$host does not build"; }
 done
 pass "server and desktop build (dry run)"
 
 keys=$(nix eval --json .#nixosConfigurations.server.config.nix.sshServe.keys \
-  --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+  --override-input vex "git+file://$repo?shallow=1" --no-write-lock-file 2>/dev/null)
 [ "$(echo "$keys" | jq length)" = 2 ] || fail "server nix-ssh keys: $keys"
 for h in server desktop; do
   echo "$keys" | jq -e --arg k "$(cat hosts/$h/host-key.pub)" 'index($k) != null' >/dev/null || fail "$h may not fetch from the server"
@@ -87,7 +87,7 @@ pass "every machine's host key may fetch from the server's store (installs)"
 
 for h in server desktop; do
   ssh=$(nix eval --json .#nixosConfigurations.$h.config.services.openssh --apply 'o: { inherit (o) enable; inherit (o.settings) PasswordAuthentication KbdInteractiveAuthentication PermitRootLogin; }' \
-    --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+    --override-input vex "git+file://$repo?shallow=1" --no-write-lock-file 2>/dev/null)
   [ "$ssh" = '{"KbdInteractiveAuthentication":false,"PasswordAuthentication":false,"PermitRootLogin":"prohibit-password","enable":true}' ] || fail "$h ssh: $ssh"
 done
 pass "every machine runs ssh with keys only: no passwords, root by key"
@@ -99,16 +99,16 @@ jq '.host = "laptop" | del(.modules.server)' hosts/desktop/vex.json > hosts/lapt
 cp hosts/desktop/disk.nix hosts/desktop/extra.nix hosts/laptop/
 git add -A
 names=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames \
-  --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null)
+  --override-input vex "git+file://$repo?shallow=1" --no-write-lock-file 2>/dev/null)
 [ "$names" = '["desktop","laptop","server"]' ] || fail "hosts found: $names"
 nix eval --raw .#nixosConfigurations.laptop.config.system.build.toplevel.drvPath \
-  --override-input vex "git+file://$repo" --no-write-lock-file >/dev/null 2>&1 \
+  --override-input vex "git+file://$repo?shallow=1" --no-write-lock-file >/dev/null 2>&1 \
   || fail "a machine with no hardware.nix does not evaluate"
 git rm -rqf hosts/laptop
 pass "every hosts/*/vex.json is a machine, hardware.nix or not"
 
 # vex check accepts the generated fleet and names a mistake in it.
-vex=$(nix build "git+file://$repo#vex" --no-link --print-out-paths 2>/dev/null)
+vex=$(nix build "git+file://$repo?shallow=1#vex" --no-link --print-out-paths 2>/dev/null)
 "$vex/bin/vex" check . >/dev/null || fail "vex check rejects the generated fleet"
 cp hosts/desktop/vex.json "$tmp/desktop.json"
 jq '.modules.agent.waitForBild = true' "$tmp/desktop.json" >hosts/desktop/vex.json
@@ -119,7 +119,7 @@ pass "vex check accepts the fleet and catches a misspelt option"
 
 # The race fix is wired up: the server publishes built/<host>; agents deploy
 # what the server names, or with comin follow built/<host>.
-ov=(--override-input vex "git+file://$repo" --no-write-lock-file)
+ov=(--override-input vex "git+file://$repo?shallow=1" --no-write-lock-file)
 [ "$(nix eval --json ".#nixosConfigurations.desktop.config" "${ov[@]}" \
   --apply 'c: [ c.vex.agent.deployer c.services.comin.enable ]' 2>/dev/null)" = '["vex",false]' ] ||
   fail "desktop does not deploy what the server built"
