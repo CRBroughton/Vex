@@ -1,0 +1,527 @@
+{
+  "need_to_reboot":  false,
+  "is_suspended":  false,
+  "builder":  {
+    "is_evaluating":  false,
+    "is_building":  false,
+    "generation":  {
+      "uuid":  "9f8b39a6-b9b0-4876-ba1a-189c744647b2",
+      "source":  {
+        "git":  {
+          "repository_subdir":  ".",
+          "system_attr":  "",
+          "hostname":  "vex-client",
+          "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+          "selected_remote_name":  "origin",
+          "selected_branch_name":  "built/vex-client",
+          "selected_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+          "selected_commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+          "selected_branch_is_testing":  false,
+          "main_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+          "main_remote_name":  "origin",
+          "main_branch_name":  "built/vex-client"
+        }
+      },
+      "repository_path":  "",
+      "repository_subdir":  "",
+      "system_attr":  "",
+      "hostname":  "",
+      "selected_remote_url":  "",
+      "selected_remote_name":  "",
+      "selected_branch_name":  "",
+      "selected_commit_id":  "",
+      "selected_commit_msg":  "",
+      "selected_branch_is_testing":  null,
+      "main_commit_id":  "",
+      "main_remote_name":  "",
+      "main_branch_name":  "",
+      "eval_status":  "evaluated",
+      "eval_started_at":  "2026-12-06T21:22:01.421736663Z",
+      "eval_ended_at":  "2026-12-06T21:22:12.901895540Z",
+      "eval_err":  "",
+      "out_path":  "/nix/store/yzvc6waap4fp5sx4h3ardwlh658wvd05-nixos-system-vex-client-27.05.20261129.e713fda",
+      "drv_path":  "/nix/store/h56jf57h65q5c9wivmmd8bpxs2lr4kh5-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+      "machine_id":  "",
+      "build_status":  "built",
+      "build_reason":  "need to be built",
+      "build_started_at":  "2026-12-06T21:22:12.902068213Z",
+      "build_ended_at":  "2026-12-06T21:22:13.967062044Z",
+      "build_err":  "",
+      "attempt_number":  1,
+      "build_attempts_limit":  0
+    },
+    "generation_uuid":  "9f8b39a6-b9b0-4876-ba1a-189c744647b2",
+    "is_suspended":  false,
+    "hostname":  "vex-client",
+    "repository_path":  "/var/lib/comin/repository",
+    "build_retry_at":  null
+  },
+  "deployer":  {
+    "is_deploying":  false,
+    "deployment":  {
+      "uuid":  "ec7aea37-5c5e-4a1b-bb20-61d0951f9271",
+      "reason":  "The generation 9f8b39a6-b9b0-4876-ba1a-189c744647b2 needs to be deployed",
+      "generation":  {
+        "uuid":  "9f8b39a6-b9b0-4876-ba1a-189c744647b2",
+        "source":  {
+          "git":  {
+            "repository_subdir":  ".",
+            "system_attr":  "",
+            "hostname":  "vex-client",
+            "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+            "selected_remote_name":  "origin",
+            "selected_branch_name":  "built/vex-client",
+            "selected_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+            "selected_commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+            "selected_branch_is_testing":  false,
+            "main_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+            "main_remote_name":  "origin",
+            "main_branch_name":  "built/vex-client"
+          }
+        },
+        "repository_path":  "",
+        "repository_subdir":  "",
+        "system_attr":  "",
+        "hostname":  "",
+        "selected_remote_url":  "",
+        "selected_remote_name":  "",
+        "selected_branch_name":  "",
+        "selected_commit_id":  "",
+        "selected_commit_msg":  "",
+        "selected_branch_is_testing":  null,
+        "main_commit_id":  "",
+        "main_remote_name":  "",
+        "main_branch_name":  "",
+        "eval_status":  "evaluated",
+        "eval_started_at":  "2026-12-06T21:22:01.421736663Z",
+        "eval_ended_at":  "2026-12-06T21:22:12.901895540Z",
+        "eval_err":  "",
+        "out_path":  "/nix/store/yzvc6waap4fp5sx4h3ardwlh658wvd05-nixos-system-vex-client-27.05.20261129.e713fda",
+        "drv_path":  "/nix/store/h56jf57h65q5c9wivmmd8bpxs2lr4kh5-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+        "machine_id":  "",
+        "build_status":  "built",
+        "build_reason":  "need to be built",
+        "build_started_at":  "2026-12-06T21:22:12.902068213Z",
+        "build_ended_at":  "2026-12-06T21:22:13.967062044Z",
+        "build_err":  "",
+        "attempt_number":  1,
+        "build_attempts_limit":  0
+      },
+      "started_at":  "2026-12-06T21:22:13.968893292Z",
+      "ended_at":  "2026-12-06T21:22:15.405751447Z",
+      "error_msg":  "",
+      "restart_comin":  false,
+      "profile_path":  "/nix/var/nix/profiles/system-profiles/comin-5-link",
+      "status":  "done",
+      "operation_submitted":  "switch",
+      "operation":  "switch",
+      "operation_reason":  "",
+      "created_at":  "2026-12-06T21:22:13.967541658Z",
+      "current_inhibitors":  {
+        "dbus-implementation":  "broker"
+      },
+      "new_inhibitors":  {
+        "dbus-implementation":  "broker"
+      }
+    },
+    "generation_to_deploy":  null,
+    "operation":  "switch",
+    "is_suspended":  false
+  },
+  "fetcher":  {
+    "is_fetching":  false,
+    "git_repository_status":  {
+      "selected_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+      "selected_commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+      "selected_remote_name":  "origin",
+      "selected_branch_name":  "built/vex-client",
+      "selected_branch_is_testing":  false,
+      "selected_commit_signed":  null,
+      "selected_commit_signed_by":  "",
+      "selected_commit_should_be_signed":  false,
+      "main_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+      "main_remote_name":  "origin",
+      "main_branch_name":  "built/vex-client",
+      "remotes":  [
+        {
+          "name":  "origin",
+          "url":  "https://github.com/CRBroughton/vex-fleet.git",
+          "fetch_error_msg":  "",
+          "main":  {
+            "name":  "built/vex-client",
+            "commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+            "commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+            "error_msg":  "",
+            "on_top_of":  "95fd700452d08de3158a55a3c66e9388ea4fe25f"
+          },
+          "testing":  {
+            "name":  "testing-vex-client",
+            "commit_id":  "",
+            "commit_msg":  "",
+            "error_msg":  "the branch 'origin/testing-vex-client' doesn't exist",
+            "on_top_of":  ""
+          },
+          "fetched_at":  "2026-12-06T21:41:01.399617444Z",
+          "fetched":  true
+        }
+      ],
+      "error_msg":  ""
+    }
+  },
+  "store":  {
+    "deployments":  [
+      {
+        "uuid":  "ec7aea37-5c5e-4a1b-bb20-61d0951f9271",
+        "reason":  "The generation 9f8b39a6-b9b0-4876-ba1a-189c744647b2 needs to be deployed",
+        "generation":  {
+          "uuid":  "9f8b39a6-b9b0-4876-ba1a-189c744647b2",
+          "source":  {
+            "git":  {
+              "repository_subdir":  ".",
+              "system_attr":  "",
+              "hostname":  "vex-client",
+              "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+              "selected_remote_name":  "origin",
+              "selected_branch_name":  "built/vex-client",
+              "selected_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+              "selected_commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+              "selected_branch_is_testing":  false,
+              "main_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+              "main_remote_name":  "origin",
+              "main_branch_name":  "built/vex-client"
+            }
+          },
+          "repository_path":  "",
+          "repository_subdir":  "",
+          "system_attr":  "",
+          "hostname":  "",
+          "selected_remote_url":  "",
+          "selected_remote_name":  "",
+          "selected_branch_name":  "",
+          "selected_commit_id":  "",
+          "selected_commit_msg":  "",
+          "selected_branch_is_testing":  null,
+          "main_commit_id":  "",
+          "main_remote_name":  "",
+          "main_branch_name":  "",
+          "eval_status":  "evaluated",
+          "eval_started_at":  "2026-12-06T21:22:01.421736663Z",
+          "eval_ended_at":  "2026-12-06T21:22:12.901895540Z",
+          "eval_err":  "",
+          "out_path":  "/nix/store/yzvc6waap4fp5sx4h3ardwlh658wvd05-nixos-system-vex-client-27.05.20261129.e713fda",
+          "drv_path":  "/nix/store/h56jf57h65q5c9wivmmd8bpxs2lr4kh5-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+          "machine_id":  "",
+          "build_status":  "built",
+          "build_reason":  "need to be built",
+          "build_started_at":  "2026-12-06T21:22:12.902068213Z",
+          "build_ended_at":  "2026-12-06T21:22:13.967062044Z",
+          "build_err":  "",
+          "attempt_number":  1,
+          "build_attempts_limit":  0
+        },
+        "started_at":  "2026-12-06T21:22:13.968893292Z",
+        "ended_at":  "2026-12-06T21:22:15.405751447Z",
+        "error_msg":  "",
+        "restart_comin":  false,
+        "profile_path":  "/nix/var/nix/profiles/system-profiles/comin-5-link",
+        "status":  "done",
+        "operation_submitted":  "switch",
+        "operation":  "switch",
+        "operation_reason":  "",
+        "created_at":  "2026-12-06T21:22:13.967541658Z",
+        "current_inhibitors":  {
+          "dbus-implementation":  "broker"
+        },
+        "new_inhibitors":  {
+          "dbus-implementation":  "broker"
+        }
+      },
+      {
+        "uuid":  "5fb38864-76fc-4f2a-8557-709ec27c09ee",
+        "reason":  "The generation b65777c3-4464-4890-b7ae-b661976d63e3 needs to be deployed",
+        "generation":  {
+          "uuid":  "b65777c3-4464-4890-b7ae-b661976d63e3",
+          "source":  {
+            "git":  {
+              "repository_subdir":  ".",
+              "system_attr":  "",
+              "hostname":  "vex-client",
+              "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+              "selected_remote_name":  "origin",
+              "selected_branch_name":  "main",
+              "selected_commit_id":  "48609c5e38082f5c29ad94fcd4485d25cca75cd2",
+              "selected_commit_msg":  "✨ feat: wait for the fleet build before deploying\n",
+              "selected_branch_is_testing":  false,
+              "main_commit_id":  "48609c5e38082f5c29ad94fcd4485d25cca75cd2",
+              "main_remote_name":  "origin",
+              "main_branch_name":  "main"
+            }
+          },
+          "repository_path":  "",
+          "repository_subdir":  "",
+          "system_attr":  "",
+          "hostname":  "",
+          "selected_remote_url":  "",
+          "selected_remote_name":  "",
+          "selected_branch_name":  "",
+          "selected_commit_id":  "",
+          "selected_commit_msg":  "",
+          "selected_branch_is_testing":  null,
+          "main_commit_id":  "",
+          "main_remote_name":  "",
+          "main_branch_name":  "",
+          "eval_status":  "evaluated",
+          "eval_started_at":  "2026-12-06T21:17:27.467847105Z",
+          "eval_ended_at":  "2026-12-06T21:17:37.734468626Z",
+          "eval_err":  "",
+          "out_path":  "/nix/store/snnl5asnhryrr5rmhw22chwccn5ijvq1-nixos-system-vex-client-27.05.20261129.e713fda",
+          "drv_path":  "/nix/store/mpf4h9as47yb79jwkakjk2fdcmllwjpf-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+          "machine_id":  "",
+          "build_status":  "built",
+          "build_reason":  "need to be built",
+          "build_started_at":  "2026-12-06T21:17:37.734635670Z",
+          "build_ended_at":  "2026-12-06T21:17:59.168445157Z",
+          "build_err":  "",
+          "attempt_number":  1,
+          "build_attempts_limit":  0
+        },
+        "started_at":  "2026-12-06T21:17:59.170709696Z",
+        "ended_at":  "2026-12-06T21:18:01.077567878Z",
+        "error_msg":  "",
+        "restart_comin":  true,
+        "profile_path":  "/nix/var/nix/profiles/system-profiles/comin-4-link",
+        "status":  "done",
+        "operation_submitted":  "switch",
+        "operation":  "switch",
+        "operation_reason":  "",
+        "created_at":  "2026-12-06T21:17:59.169430875Z",
+        "current_inhibitors":  {
+          "dbus-implementation":  "broker"
+        },
+        "new_inhibitors":  {
+          "dbus-implementation":  "broker"
+        }
+      },
+      {
+        "uuid":  "ea3a56d5-c084-41a1-b6aa-cb2185ddf735",
+        "reason":  "The generation 75f37823-c02c-401c-a433-bf2bc57c3fa6 needs to be deployed",
+        "generation":  {
+          "uuid":  "75f37823-c02c-401c-a433-bf2bc57c3fa6",
+          "source":  {
+            "git":  {
+              "repository_subdir":  ".",
+              "system_attr":  "",
+              "hostname":  "vex-client",
+              "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+              "selected_remote_name":  "origin",
+              "selected_branch_name":  "main",
+              "selected_commit_id":  "e00344cb93515ef9092131ef0515a3918940db86",
+              "selected_commit_msg":  "Revert \"✨ feat: loop test on vex-client\"\n\nThis reverts commit 34be461b18a0006dc5c5b8fa568ac1fe6787f066.\n",
+              "selected_branch_is_testing":  false,
+              "main_commit_id":  "e00344cb93515ef9092131ef0515a3918940db86",
+              "main_remote_name":  "origin",
+              "main_branch_name":  "main"
+            }
+          },
+          "repository_path":  "",
+          "repository_subdir":  "",
+          "system_attr":  "",
+          "hostname":  "",
+          "selected_remote_url":  "",
+          "selected_remote_name":  "",
+          "selected_branch_name":  "",
+          "selected_commit_id":  "",
+          "selected_commit_msg":  "",
+          "selected_branch_is_testing":  null,
+          "main_commit_id":  "",
+          "main_remote_name":  "",
+          "main_branch_name":  "",
+          "eval_status":  "evaluated",
+          "eval_started_at":  "2026-12-06T21:11:27.477788003Z",
+          "eval_ended_at":  "2026-12-06T21:11:36.222437226Z",
+          "eval_err":  "",
+          "out_path":  "/nix/store/86njy8l3b812cdf05fjl8wpi59c80xsb-nixos-system-vex-client-27.05.20261129.e713fda",
+          "drv_path":  "/nix/store/l95aizzfy0w3h9b74kypcy4m5zhnn0pz-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+          "machine_id":  "",
+          "build_status":  "built",
+          "build_reason":  "already built",
+          "build_started_at":  "2026-12-06T21:11:36.222475313Z",
+          "build_ended_at":  "2026-12-06T21:11:36.222476311Z",
+          "build_err":  "",
+          "attempt_number":  1,
+          "build_attempts_limit":  0
+        },
+        "started_at":  "2026-12-06T21:11:36.223796024Z",
+        "ended_at":  "2026-12-06T21:11:37.559271511Z",
+        "error_msg":  "",
+        "restart_comin":  false,
+        "profile_path":  "/nix/var/nix/profiles/system-profiles/comin-3-link",
+        "status":  "done",
+        "operation_submitted":  "switch",
+        "operation":  "switch",
+        "operation_reason":  "",
+        "created_at":  "2026-12-06T21:11:36.222794697Z",
+        "current_inhibitors":  {
+          "dbus-implementation":  "broker"
+        },
+        "new_inhibitors":  {
+          "dbus-implementation":  "broker"
+        }
+      },
+      {
+        "uuid":  "aa19c0c4-817b-4357-b0ae-9db92343c12c",
+        "reason":  "The generation 8027a194-ac2d-4412-8df3-db35483082f9 needs to be deployed",
+        "generation":  {
+          "uuid":  "8027a194-ac2d-4412-8df3-db35483082f9",
+          "source":  {
+            "git":  {
+              "repository_subdir":  ".",
+              "system_attr":  "",
+              "hostname":  "vex-client",
+              "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+              "selected_remote_name":  "origin",
+              "selected_branch_name":  "main",
+              "selected_commit_id":  "34be461b18a0006dc5c5b8fa568ac1fe6787f066",
+              "selected_commit_msg":  "✨ feat: loop test on vex-client\n",
+              "selected_branch_is_testing":  false,
+              "main_commit_id":  "34be461b18a0006dc5c5b8fa568ac1fe6787f066",
+              "main_remote_name":  "origin",
+              "main_branch_name":  "main"
+            }
+          },
+          "repository_path":  "",
+          "repository_subdir":  "",
+          "system_attr":  "",
+          "hostname":  "",
+          "selected_remote_url":  "",
+          "selected_remote_name":  "",
+          "selected_branch_name":  "",
+          "selected_commit_id":  "",
+          "selected_commit_msg":  "",
+          "selected_branch_is_testing":  null,
+          "main_commit_id":  "",
+          "main_remote_name":  "",
+          "main_branch_name":  "",
+          "eval_status":  "evaluated",
+          "eval_started_at":  "2026-12-06T21:09:27.457461903Z",
+          "eval_ended_at":  "2026-12-06T21:09:36.383144006Z",
+          "eval_err":  "",
+          "out_path":  "/nix/store/21z3yli7rn98afh44xlivfq37jbmwrmf-nixos-system-vex-client-27.05.20261129.e713fda",
+          "drv_path":  "/nix/store/5szfs0117hsy4d19l4v78b3lsifab9k8-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+          "machine_id":  "",
+          "build_status":  "built",
+          "build_reason":  "need to be built",
+          "build_started_at":  "2026-12-06T21:09:36.383253532Z",
+          "build_ended_at":  "2026-12-06T21:09:37.898939803Z",
+          "build_err":  "",
+          "attempt_number":  1,
+          "build_attempts_limit":  0
+        },
+        "started_at":  "2026-12-06T21:09:37.900031867Z",
+        "ended_at":  "2026-12-06T21:09:39.299499592Z",
+        "error_msg":  "",
+        "restart_comin":  false,
+        "profile_path":  "/nix/var/nix/profiles/system-profiles/comin-2-link",
+        "status":  "done",
+        "operation_submitted":  "switch",
+        "operation":  "switch",
+        "operation_reason":  "",
+        "created_at":  "2026-12-06T21:09:37.899302307Z",
+        "current_inhibitors":  {
+          "dbus-implementation":  "broker"
+        },
+        "new_inhibitors":  {
+          "dbus-implementation":  "broker"
+        }
+      }
+    ],
+    "generations":  [
+      {
+        "uuid":  "9f8b39a6-b9b0-4876-ba1a-189c744647b2",
+        "source":  {
+          "git":  {
+            "repository_subdir":  ".",
+            "system_attr":  "",
+            "hostname":  "vex-client",
+            "selected_remote_url":  "https://github.com/CRBroughton/vex-fleet.git",
+            "selected_remote_name":  "origin",
+            "selected_branch_name":  "built/vex-client",
+            "selected_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+            "selected_commit_msg":  "✨ feat: update vex; loop test on vex-client\n",
+            "selected_branch_is_testing":  false,
+            "main_commit_id":  "95fd700452d08de3158a55a3c66e9388ea4fe25f",
+            "main_remote_name":  "origin",
+            "main_branch_name":  "built/vex-client"
+          }
+        },
+        "repository_path":  "",
+        "repository_subdir":  "",
+        "system_attr":  "",
+        "hostname":  "",
+        "selected_remote_url":  "",
+        "selected_remote_name":  "",
+        "selected_branch_name":  "",
+        "selected_commit_id":  "",
+        "selected_commit_msg":  "",
+        "selected_branch_is_testing":  null,
+        "main_commit_id":  "",
+        "main_remote_name":  "",
+        "main_branch_name":  "",
+        "eval_status":  "evaluated",
+        "eval_started_at":  "2026-12-06T21:22:01.421736663Z",
+        "eval_ended_at":  "2026-12-06T21:22:12.901895540Z",
+        "eval_err":  "",
+        "out_path":  "/nix/store/yzvc6waap4fp5sx4h3ardwlh658wvd05-nixos-system-vex-client-27.05.20261129.e713fda",
+        "drv_path":  "/nix/store/h56jf57h65q5c9wivmmd8bpxs2lr4kh5-nixos-system-vex-client-27.05.20261129.e713fda.drv",
+        "machine_id":  "",
+        "build_status":  "built",
+        "build_reason":  "need to be built",
+        "build_started_at":  "2026-12-06T21:22:12.902068213Z",
+        "build_ended_at":  "2026-12-06T21:22:13.967062044Z",
+        "build_err":  "",
+        "attempt_number":  1,
+        "build_attempts_limit":  0
+      }
+    ],
+    "deployment_switched":  "5fb38864-76fc-4f2a-8557-709ec27c09ee",
+    "deployment_booted":  "ea3a56d5-c084-41a1-b6aa-cb2185ddf735",
+    "deployments_boot_entry":  [
+      "ec7aea37-5c5e-4a1b-bb20-61d0951f9271",
+      "5fb38864-76fc-4f2a-8557-709ec27c09ee",
+      "ea3a56d5-c084-41a1-b6aa-cb2185ddf735"
+    ],
+    "deployments_successful":  [
+      "ec7aea37-5c5e-4a1b-bb20-61d0951f9271",
+      "5fb38864-76fc-4f2a-8557-709ec27c09ee"
+    ],
+    "deployments_any":  [
+      "ec7aea37-5c5e-4a1b-bb20-61d0951f9271",
+      "5fb38864-76fc-4f2a-8557-709ec27c09ee",
+      "ea3a56d5-c084-41a1-b6aa-cb2185ddf735",
+      "aa19c0c4-817b-4357-b0ae-9db92343c12c"
+    ],
+    "deployer":  {
+      "is_suspended":  false,
+      "suspend_reason":  ""
+    },
+    "deployment_boot_entry_capacity":  3,
+    "deployment_successful_capacity":  3,
+    "deployment_any_capacity":  5
+  },
+  "build_confirmer":  {
+    "mode":  "2",
+    "submitted":  "",
+    "confirmed":  "",
+    "autoconfirm_duration":  "120",
+    "autoconfirm_started_at":  null,
+    "autoconfirm_started":  false
+  },
+  "deploy_confirmer":  {
+    "mode":  "2",
+    "submitted":  "",
+    "confirmed":  "",
+    "autoconfirm_duration":  "120",
+    "autoconfirm_started_at":  null,
+    "autoconfirm_started":  false
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "containers",
+  "description": "Containers: Podman or Docker",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "virtualisation.podman",
+    "virtualisation.docker",
+    "users.groups.docker"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable containers: Podman or Docker.",
+        "type": "boolean"
+      },
+      "engine": {
+        "default": "podman",
+        "description": "\"podman\" (no daemon, rootless; a `docker` command that runs podman) or\n\"docker\" (the Docker daemon).",
+        "enum": [
+          "podman",
+          "docker"
+        ]
+      },
+      "users": {
+        "default": [],
+        "description": "With Docker: who may use it (the docker group, which is as good as\nroot). Podman needs no group.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  }
+}

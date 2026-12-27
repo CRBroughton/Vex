@@ -1,0 +1,2 @@
+{"name":"niri","description":"Niri","platforms":["x86_64-linux"],"optional":true,"owns":[],"contributes":[],
+ "options":{"type":"object","additionalProperties":false,"properties":{"enable":{"type":"boolean"}}}}

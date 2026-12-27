@@ -1,0 +1,9 @@
+{
+  "modules": {
+    "git": {
+      "userName": "Your Name",
+      "userEmail": "you@example.com"
+    },
+    "neovim": {}
+  }
+}

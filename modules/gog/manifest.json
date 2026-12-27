@@ -1,0 +1,42 @@
+{
+  "name": "gog",
+  "description": "GOG: install games you own, for the open-source engines that need them",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "hardware.graphics.enable",
+    "hardware.graphics.enable32Bit"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable vex-gog, which installs games you own on GOG.",
+        "type": "boolean"
+      },
+      "language": {
+        "default": "en",
+        "description": "Language of the installers to download; with several, the first a game has.",
+        "type": "string"
+      },
+      "opengl": {
+        "default": [],
+        "description": "Games Proton draws with OpenGL rather than Vulkan: slower, but some crash or hang the graphics driver otherwise. Named as vex-gog list has them.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "proton": {
+        "default": false,
+        "description": "Whether to play Windows games with Proton (3 GB or so to download, x86_64 only).",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}

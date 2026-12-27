@@ -1,0 +1,34 @@
+{
+  "name": "virtualisation",
+  "description": "Virtual machines: libvirt with virt-manager",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [
+    "virtualisation.libvirtd",
+    "virtualisation.spiceUSBRedirection",
+    "programs.virt-manager",
+    "users.groups.libvirtd"
+  ],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable virtual machines: libvirt (KVM/QEMU) with virt-manager.",
+        "type": "boolean"
+      },
+      "users": {
+        "default": [],
+        "description": "Who may manage virtual machines (the libvirtd group).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  }
+}

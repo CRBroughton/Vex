@@ -38,6 +38,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flake-utils.url = "github:numtide/flake-utils";
+    comin = {
+      url = "github:nlewo/comin";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -57,35 +61,75 @@
       system:
       let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
+        vex = pkgs.callPackage ./cli { };
       in
       {
-        packages.default = pkgs.callPackage ./cli { inherit pkgs; };
-        packages.shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
+        packages = {
+          default = vex;
+          inherit vex;
+          shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
+        };
+
+        # Linux only; all but gog are VM tests and need KVM.
+        checks = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          calendar = import ./tests/calendar.nix { inherit pkgs self; };
+          gog = import ./tests/gog.nix { inherit pkgs self; };
+          fleet-cache = import ./tests/fleet-cache.nix { inherit pkgs self; };
+          fleet-hub = import ./tests/fleet-hub.nix { inherit pkgs self; };
+        };
       }
     )
     // {
-      inherit lib osLib;
+      inherit osLib;
+
+      # lib.machine ./vex.json: vex modules on any NixOS machine, no fleet
+      # needed (lib/standalone.nix).
+      lib = lib // {
+        machine = import ./lib/standalone.nix {
+          inherit (inputs.nixpkgs) lib;
+          vexFlake = self;
+        };
+      };
 
       # Opt-in NixOS modules. Kept out of mkHost's auto-imports so hosts that
       # don't use them never fetch or evaluate their upstream inputs.
       nixosModules = {
         # Ollama on the system, plus Pi for every home-manager user on the host.
         ai = {
-          imports = [ ./modules/system/optional/ai.nix ];
-          home-manager.sharedModules = [ ./modules/home/optional/ai ];
+          imports = [ ./modules/ai/nixos.nix ];
+          home-manager.sharedModules = [ ./modules/ai/home ];
         };
 
         media = {
           imports = [
             inputs.nixarr.nixosModules.default
-            ./modules/system/optional/media.nix
+            ./modules/media/nixos.nix
+          ];
+        };
+
+        # Fleet server: signed binary cache for the fleet's machines.
+        server = {
+          imports = [ ./modules/server/nixos.nix ];
+        };
+
+        # A Raspberry Pi 4: SD card boot and the card image vex makes.
+        raspberry-pi = {
+          imports = [ ./modules/raspberry-pi/nixos.nix ];
+        };
+
+        # Fleet agent: pull-based deploys from the fleet repo (comin), trusting
+        # the fleet server's cache.
+        agent = {
+          imports = [
+            inputs.comin.nixosModules.comin
+            ./modules/agent/nixos.nix
           ];
         };
       };
 
       # Opt-in home-manager modules for standalone Vex (mkUser).
       homeModules = {
-        ai = ./modules/home/optional/ai;
+        ai = ./modules/ai/home;
       };
 
       templates = {
@@ -100,6 +144,10 @@
         odin = {
           path = ./templates/odin;
           description = "A devenv-based Odin project (raylib bunnymark demo)";
+        };
+        fleet = {
+          path = ./templates/fleet;
+          description = "A Vex fleet: every machine in one repo, built and cached by a fleet server, deployed on push";
         };
       };
 

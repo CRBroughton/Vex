@@ -1,104 +1,69 @@
-{ pkgs, ... }:
+{
+  lib,
+  stdenv,
+  buildGoModule,
+  git,
+  makeWrapper,
+}:
 
-let
-  templates = {
-    typescript = ../templates/typescript;
-    go = ../templates/go;
-    odin = ../templates/odin;
+buildGoModule {
+  pname = "vex";
+  version = "0.1.0";
+
+  # The repo root, filtered to the Go module plus schema/ (the tests check
+  # fixtures against the real host and user schemas) and templates/ (vex
+  # setup is tested on the real fleet template) and modules/ (the commands
+  # for a machine outside a fleet are tested on the real modules).
+  src = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ./go.mod
+      (lib.fileset.fileFilter (f: f.hasExt "go") ./.)
+      ./cmd/vex/inspect.nix
+      ./go.sum
+      ./internal/fleet/testdata
+      ./internal/status/testdata
+      ../schema
+      ../templates
+      ../modules
+    ];
   };
+  modRoot = "cli";
 
-  # `${templates.typescript}` etc. bake the real store paths in at build
-  # time, so `vex new` works fully offline — no network fetch, no `nix
-  # flake init` registry resolution at runtime.
-  templateCase = pkgs.lib.concatMapStringsSep "\n" (name: ''
-    ${name})
-      template_src="${templates.${name}}"
-      ;;
-  '') (builtins.attrNames templates);
-in
-pkgs.writeShellApplication {
-  name = "vex";
-  runtimeInputs = with pkgs; [
-    gnused
-    coreutils
-  ];
-  text = ''
-    usage() {
-      echo "vex — an opinionated, declarative developer environment"
-      echo ""
-      echo "Usage: vex new <template> [directory]"
-      echo "  Templates: ${builtins.concatStringsSep ", " (builtins.attrNames templates)}"
-    }
+  # Update after changing go.mod: set lib.fakeHash, build, copy the hash Nix reports.
+  vendorHash = "sha256-cnnxVNnokjiJke8wj7cm9kfn4I3CEyIlDeWSKF8lzqU=";
 
-    cmd_new() {
-      local template="''${1:-}"
-      local dir="''${2:-.}"
+  subPackages = [ "cmd/vex" ];
 
-      if [ -z "$template" ]; then
-        echo "error: missing template name" >&2
-        usage
-        exit 1
-      fi
+  # The publish tests drive real git repos.
+  nativeCheckInputs = [ git ];
 
-      local template_src=""
-      case "$template" in
-      ${templateCase}
-      *)
-        echo "error: unknown template '$template'" >&2
-        usage
-        exit 1
-        ;;
-      esac
+  # Not on aarch64-linux: a fleet server builds its Raspberry Pis under
+  # QEMU, where the tests take most of the build (twenty minutes and more).
+  # The code is the same Go; the tests run on every x86_64 and macOS build.
+  doCheck = !(stdenv.hostPlatform.isLinux && stdenv.hostPlatform.isAarch64);
 
-      mkdir -p "$dir"
-      cp -rT "$template_src" "$dir"
-      chmod -R u+w "$dir"
-
-      local devenv_nix="$dir/devenv.nix"
-      if [ ! -f "$devenv_nix" ]; then
-        echo "warning: $devenv_nix not found, skipping interactive setup" >&2
-        echo "vex: wrote '$template' template to $dir"
-        return
-      fi
-
-      echo ""
-      echo "Setting up $template project in $dir"
-      echo ""
-
-      local want_postgres want_redis want_precommit
-      read -rp "Do you need a database (postgres)? [y/N] " want_postgres
-      read -rp "Do you need Redis? [y/N] " want_redis
-      read -rp "Do you want pre-commit hooks? [Y/n] " want_precommit
-
-      if [[ "$want_precommit" =~ ^[Nn] ]]; then
-        sed -i '/# VEX:PRECOMMIT-START/,/# VEX:PRECOMMIT-END/d' "$devenv_nix"
-      else
-        sed -i '/# VEX:PRECOMMIT-START/d; /# VEX:PRECOMMIT-END/d' "$devenv_nix"
-      fi
-
-      if [[ "$want_postgres" =~ ^[Yy] ]]; then
-        sed -i '/# VEX:EXTRA-SERVICES/a\  services.postgres.enable = true;' "$devenv_nix"
-      fi
-
-      if [[ "$want_redis" =~ ^[Yy] ]]; then
-        sed -i '/# VEX:EXTRA-SERVICES/a\  services.redis.enable = true;' "$devenv_nix"
-      fi
-
-      sed -i '/# VEX:EXTRA-SERVICES/d' "$devenv_nix"
-
-      echo ""
-      echo "vex: wrote '$template' template to $dir"
-      echo "vex: run 'devenv shell' (or 'devenv allow' for auto-activation) inside $dir to get started"
-    }
-
-    case "''${1:-}" in
-    new)
-      shift
-      cmd_new "$@"
-      ;;
-    *)
-      usage
-      ;;
-    esac
+  # vex reads and writes the fleet repo with git, also over ssh vex@server,
+  # where the session has a bare PATH. Suffixed: the user's own git wins.
+  nativeBuildInputs = [ makeWrapper ];
+  postInstall = ''
+    wrapProgram $out/bin/vex --suffix PATH : ${lib.makeBinPath [ git ]}
   '';
+
+  # Templates, module manifests and schemas are copied into the store and
+  # their paths baked in, so vex works fully offline: no network fetch, no
+  # flake registry resolution at runtime.
+  ldflags = [
+    "-s"
+    "-w"
+    "-X main.templatesDir=${../templates}"
+    "-X main.modulesDir=${../modules}"
+    "-X main.schemaDir=${../schema}"
+  ];
+
+  meta = {
+    description = "Vex CLI";
+    mainProgram = "vex";
+    license = lib.licenses.mit;
+  };
 }

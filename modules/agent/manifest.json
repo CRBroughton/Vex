@@ -1,0 +1,170 @@
+{
+  "name": "agent",
+  "description": "Fleet agent: deploys what the fleet server built (itself, or via comin) and reports to the hub",
+  "platforms": [
+    "linux"
+  ],
+  "optional": true,
+  "owns": [
+    "services.comin",
+    "systemd.services.vex-report",
+    "systemd.services.comin"
+  ],
+  "contributes": [
+    "nix"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "allowedSignersFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "OpenSSH allowed-signers file. When set, only commits signed by a listed key are deployed."
+      },
+      "auth": {
+        "additionalProperties": false,
+        "properties": {
+          "accessTokenFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to a file holding an access token for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
+          },
+          "sshDeployKeyFile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Absolute path to an SSH deploy key for a private fleet repo (e.g. an agenix secret). Kept out of the Nix store."
+          }
+        },
+        "type": "object"
+      },
+      "branch": {
+        "default": "main",
+        "description": "Branch to follow. Point a host that needs approval at its own branch (e.g. `parents`) and merge into it to deploy.",
+        "type": "string"
+      },
+      "cache": {
+        "additionalProperties": false,
+        "properties": {
+          "publicKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Public key of the fleet server's cache. Required with `cache.url`; nothing unsigned by it is trusted."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "URL of the fleet server's binary cache (vex.server), so this machine downloads prebuilt paths instead of building them."
+          }
+        },
+        "type": "object"
+      },
+      "deployer": {
+        "description": "What deploys this machine. `vex`: the agent itself. The hub names\nthe system the fleet server built for this machine, signed; the\nagent fetches it from the server's cache and switches to it, with\nnothing evaluated here (a small machine such as a Raspberry Pi could\nnot). Needs `hubUrl`, the hub's keys and `waitForBuild`.\n`comin`: comin follows the fleet repo, evaluates this machine's\nconfiguration and deploys it.",
+        "enum": [
+          "vex",
+          "comin"
+        ],
+        "x-nix-default": "if waitForBuild && hubUrl != null && (hubKeys or hubKeysFile set) then \"vex\" else \"comin\""
+      },
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the Vex fleet agent (pull-based deploys of what the fleet server built).",
+        "type": "boolean"
+      },
+      "hubKeys": {
+        "default": [],
+        "description": "Public keys of the fleet hub (its SSH host key). Actions the hub\nsigns with one (reboot, restart a service, clean up the Nix store,\ndeploy now) are run on this machine. Empty: none are. A fleet\n(`mkFleet`) sets it from the hub server's `hosts/<name>/host-key.pub`.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "hubKeysFile": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A file of the hub's public keys, one per line, read when the agent starts: instead of `hubKeys`."
+      },
+      "hubUrl": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "URL of the fleet hub (`vex.server.hub`). When set, the machine reports\nits state there (what it follows, is building or deploying, failures,\nfailed units), signed with its SSH host key, so `ssh vex@server`\nshows the whole fleet. The hub only trusts machines whose\n`hosts/<name>/host-key.pub` is in the fleet repo."
+      },
+      "operation": {
+        "default": "switch",
+        "description": "`switch` applies a new system straight away; `boot` applies it on the next reboot, so nothing changes under someone mid-use.",
+        "enum": [
+          "switch",
+          "boot"
+        ]
+      },
+      "pollInterval": {
+        "default": 60,
+        "description": "Seconds between checks of the fleet repo.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "repo": {
+        "description": "Git URL of the fleet repo. The agent deploys `nixosConfigurations.<networking.hostName>` from it.",
+        "type": "string"
+      },
+      "waitForBuild": {
+        "default": false,
+        "description": "Follow `built/<host name>` instead of `branch`. The fleet server's\nbuilder (`vex.server.builder.publish`) moves that branch only after it\nhas built this host, so the machine never sees a commit whose system\nisn't in the cache yet, and never builds it itself.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "repo"
+    ],
+    "type": "object"
+  }
+}

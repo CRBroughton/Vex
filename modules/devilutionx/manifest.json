@@ -1,0 +1,30 @@
+{
+  "name": "devilutionx",
+  "description": "DevilutionX: an engine for Diablo and Hellfire",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog",
+    "unfree"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable DevilutionX, an engine for Diablo and Hellfire (you need the game's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The devilutionx package to use.",
+        "x-nix-default": "pkgs.devilutionx",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}
