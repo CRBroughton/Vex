@@ -51,6 +51,12 @@ test-cli:
     nix build .#vex --no-link
     VEX=$(nix build .#vex --no-link --print-out-paths) && "$VEX/bin/vex" check templates/fleet && "$VEX/bin/vex" check playground
 
+# Build what a GitHub release holds: the one-file vex, and install.sh
+test-release:
+    nix shell nixpkgs#shellcheck --command shellcheck install.sh
+    nix build .#release --out-link result-release
+    cd result-release && sha256sum -c SHA256SUMS
+
 # Build the Vex Home activation package (proves mkUser evaluates/builds)
 test-home:
     cd playground && nix build '.#homeConfigurations.demo.activationPackage'

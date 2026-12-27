@@ -68,6 +68,12 @@
           default = vex;
           inherit vex;
           shell = (pkgs.callPackage ./shell { wrappersLib = inputs.wrappers.lib; }).vexFish;
+        }
+        // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          release = pkgs.callPackage ./cli/release.nix {
+            inherit vex;
+            rev = self.rev or "";
+          };
         };
 
         # Linux only; all but gog are VM tests and need KVM.

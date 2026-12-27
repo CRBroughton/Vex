@@ -78,6 +78,7 @@ type installer struct {
 	wifiDir      string // the installer's saved connections
 	zones        string // the time zone database, to check a zone against
 	vexFlake     string
+	vexRev       string // the vex commit to start from; "" is the newest
 	readPassword func() (string, error)
 }
 
@@ -98,6 +99,9 @@ func runInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		run: execRunner{out: u.stream()}, ask: newAsker(stdin, stdout, flags), out: stdout, ui: u, flag: flags,
 		mnt: installMount, wifiDir: "/etc/NetworkManager/system-connections", zones: "/etc/zoneinfo",
 		vexFlake: flagOr(flags, "vex", "github:CRBroughton/vex"),
+	}
+	if flags["vex"] == "" {
+		i.vexRev = vexRev
 	}
 	i.readPassword = i.askPassword
 	err := i.install()
@@ -251,9 +255,9 @@ func (i *installer) install() error {
 		"--option", "extra-substituters", "https://nix-community.cachix.org",
 		"--option", "extra-trusted-public-keys", "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="); err != nil {
 		if strings.Contains(err.Error(), "137") || strings.Contains(err.Error(), "killed") {
-			return errors.New("the computer ran out of memory while installing. The disk is erased; run vex install again with fewer extras ticked, and add them after with vex add")
+			return errors.New("the computer ran out of memory while installing. The disk is erased; start over with fewer extras ticked, and add them after with vex add")
 		}
-		return fmt.Errorf("installing failed: %v. The disk is erased; run vex install again to start over", err)
+		return fmt.Errorf("installing failed: %v. The disk is erased; run the same command again to start over", err)
 	}
 	i.ui.done("install", "NixOS installed", "")
 
@@ -547,7 +551,13 @@ func (i *installer) lock(repo, user, name string) error {
 	if err := git("add", "-A"); err != nil {
 		return err
 	}
-	if err := i.run.Stream("nix", "flake", "lock", "git+file://"+repo); err != nil {
+	lock := []string{"flake", "lock", "git+file://" + repo}
+	if i.vexRev != "" {
+		// The modules this vex knows. Only flake.lock names the commit, so
+		// nix flake update still moves to newer ones.
+		lock = append(lock, "--override-input", "vex", i.vexFlake+"/"+i.vexRev)
+	}
+	if err := i.run.Stream("nix", lock...); err != nil {
 		return fmt.Errorf("fetching vex failed: %v; nothing was erased", err)
 	}
 	if err := git("add", "-A"); err != nil {

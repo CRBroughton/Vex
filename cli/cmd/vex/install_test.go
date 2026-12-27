@@ -175,6 +175,18 @@ func TestInstallRefuses(t *testing.T) {
 	}
 }
 
+func TestInstallPinsItsOwnVersion(t *testing.T) {
+	f := &fakeInstall{t: t, probe: laptopProbe}
+	i := testInstaller(t, f, nil)
+	i.vexRev = "abc123"
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	if ran := strings.Join(f.ran, "\n"); !strings.Contains(ran, "--override-input vex "+i.vexFlake+"/abc123") {
+		t.Errorf("not pinned:\n%s", ran)
+	}
+}
+
 func TestInstallOutOfMemory(t *testing.T) {
 	f := &fakeInstall{t: t, probe: laptopProbe, fail: "nixos-install", failWith: "exit status 137"}
 	err := testInstaller(t, f, nil).install()

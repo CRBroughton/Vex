@@ -24,10 +24,10 @@ there is nothing to do.
 ## 2. Install
 
 ```bash
-sudo nix --extra-experimental-features "nix-command flakes" run github:CRBroughton/vex -- install
+curl -fL https://crbroughton.github.io/Vex/install | sh
 ```
 
-Vex takes a few minutes to download, then asks for:
+It asks for:
 
 - a name for the computer, such as `laptop`;
 - your user name, keyboard and password;
@@ -39,7 +39,8 @@ Vex takes a few minutes to download, then asks for:
 - the disk to install to.
 
 Nothing is erased until you type the computer's name to confirm. The
-configuration is also checked before the disk is touched.
+configuration is also checked before the disk is touched. That, and the
+install after it, download several gigabytes.
 
 When it says the computer is ready, run `reboot` and take the stick out. Wi-Fi
 networks you joined in the installer come along.

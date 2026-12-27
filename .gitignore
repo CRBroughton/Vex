@@ -1,5 +1,6 @@
 *.qcow2
 result
+result-release
 
 # devenv local state (devenv.lock is committed; this is per-machine build output)
 .devenv/
