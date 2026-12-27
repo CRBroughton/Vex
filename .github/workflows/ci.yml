@@ -9,6 +9,8 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    # Takes about five; a VM test has hung here before.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -99,8 +101,9 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-home-darwin
 
-  # On master, once everything above passes: releases the one-file vex.
-  # People run it as root, so nothing untested may get here.
+  # On master, once every Linux job above passes: releases the one-file vex,
+  # which is for Linux. People run it as root, so nothing untested may get
+  # here. macOS is left out: its job is often cancelled for want of a runner.
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs:
@@ -114,7 +117,6 @@ jobs:
       - test-builder
       - test-fleet-template
       - check-isolation
-      - test-home-darwin
     runs-on: ubuntu-latest
     concurrency: release
     permissions:
