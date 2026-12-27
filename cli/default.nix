@@ -2,7 +2,7 @@
   lib,
   stdenv,
   buildGoModule,
-  git,
+  gitMinimal,
   makeWrapper,
 }:
 
@@ -36,7 +36,7 @@ buildGoModule {
   subPackages = [ "cmd/vex" ];
 
   # The publish tests drive real git repos.
-  nativeCheckInputs = [ git ];
+  nativeCheckInputs = [ gitMinimal ];
 
   # Not on aarch64-linux: a fleet server builds its Raspberry Pis under
   # QEMU, where the tests take most of the build (twenty minutes and more).
@@ -47,7 +47,7 @@ buildGoModule {
   # where the session has a bare PATH. Suffixed: the user's own git wins.
   nativeBuildInputs = [ makeWrapper ];
   postInstall = ''
-    wrapProgram $out/bin/vex --suffix PATH : ${lib.makeBinPath [ git ]}
+    wrapProgram $out/bin/vex --suffix PATH : ${lib.makeBinPath [ gitMinimal ]}
   '';
 
   # Templates, module manifests and schemas are copied into the store and
