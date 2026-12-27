@@ -46,6 +46,20 @@ func TestUIFinishFails(t *testing.T) {
 	}
 }
 
+func TestUIFinishTwice(t *testing.T) {
+	var out strings.Builder
+	u := newUI(&out)
+	u.live, u.width = true, 80
+	u.plan([2]string{"install", "Install NixOS"})
+	u.done("install", "NixOS installed", "")
+	u.finish(nil)
+	before := out.Len()
+	u.finish(nil)
+	if after := out.String()[before:]; after != "" {
+		t.Errorf("the second finish drew %q", after)
+	}
+}
+
 var errFake = &fakeErr{}
 
 type fakeErr struct{}

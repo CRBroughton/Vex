@@ -9,6 +9,8 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    # Takes about five; a VM test has hung here before.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -50,6 +52,14 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-cli
 
+  # Builds the one-file vex that install.sh downloads
+  test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run nixpkgs#just -- test-release
+
   # Proves data-driven hosts and users (vex.json) evaluate, on Linux and macOS
   test-data:
     runs-on: ubuntu-latest
@@ -90,3 +100,64 @@ jobs:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
       - run: nix run nixpkgs#just -- test-home-darwin
+
+  # On master, once every Linux job above passes: releases the one-file vex,
+  # which is for Linux. People run it as root, so nothing untested may get
+  # here. macOS is left out: its job is often cancelled for want of a runner.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs:
+      - lint
+      - test-home
+      - test-os
+      - test-os-server
+      - test-cli
+      - test-release
+      - test-data
+      - test-builder
+      - test-fleet-template
+      - check-isolation
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#release --out-link result-release
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # An older run that finishes last must not become the latest release.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "master has moved on; its own run releases"
+            exit 0
+          fi
+          tag="cli-$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          gh release create "$tag" --target "$GITHUB_SHA" --latest --title "$tag" \
+            --notes "The vex command, built from $GITHUB_SHA. To install NixOS with Vex, see docs/start.md." \
+            result-release/*
+          echo "released=yes" >> "$GITHUB_OUTPUT"
+
+  # Serves install.sh at https://crbroughton.github.io/Vex/install
+  pages:
+    needs: release
+    if: needs.release.outputs.released == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir site && cp install.sh site/install
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

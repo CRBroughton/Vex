@@ -22,8 +22,25 @@ var (
 	schemaDir    = ""
 )
 
+// vexRev is the commit a released vex was built from (-ldflags -X).
+var vexRev = ""
+
+// unpack is set in the one-file vex, which carries those directories
+// (standalone.go).
+var unpack func() (func(), error)
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	remove := func() {}
+	if unpack != nil {
+		var err error
+		if remove, err = unpack(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+	}
+	code := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	remove()
+	os.Exit(code)
 }
 
 func dir(baked, env string) string {
