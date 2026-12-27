@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/CRBroughton/vex/cli/internal/fleet"
 	"github.com/CRBroughton/vex/cli/internal/jsonx"
 	"github.com/CRBroughton/vex/cli/internal/onboard"
 )
@@ -31,6 +32,7 @@ vex add, vex set, vex rm and vex apply.
   --keyboard=<layout>     us, gb, de ...
   --timezone=<zone>       such as Europe/London
   --desktop=<desktop>     plasma, gnome, niri or none
+  --modules=<a,b>         more modules to turn on, such as browser,gaming (or none)
   --disk=<device>         disk to install to (WIPED)
   --wipe=<host>           confirms the wipe without asking (the computer's name)
   --vex=<flake>           the vex flake it uses (default github:CRBroughton/vex)
@@ -41,6 +43,25 @@ var desktopOptions = []option{
 	{"gnome", "GNOME: simple, a little like macOS"},
 	{"niri", "tiling windows, mostly from the keyboard"},
 	{"none", "no desktop, only a text login"},
+}
+
+// extra is a module vex install offers to turn on. Only ones that need no
+// choices are here; vex ls -a has the rest.
+type extra struct {
+	option
+	gui bool // needs a desktop
+	on  bool // ticked to start with
+}
+
+var extras = []extra{
+	{option{"browser", "Firefox, to browse the web"}, true, true},
+	{option{"printing", "printers, found by themselves"}, true, true},
+	{option{"gaming", "Steam, and what games need (a big download)"}, true, false},
+	{option{"gog", "games you own on GOG"}, true, false},
+	{option{"vscode", "a code editor"}, true, false},
+	{option{"neovim", "a code editor, in the terminal"}, false, false},
+	{option{"syncthing", "folders in sync between your machines"}, false, false},
+	{option{"containers", "run containers, with Podman"}, false, false},
 }
 
 // installMount is where the disk layout mounts the new system.
@@ -167,6 +188,10 @@ func (i *installer) install() error {
 	if err != nil {
 		return err
 	}
+	modules, err := i.askModules(p, desktop != "none")
+	if err != nil {
+		return err
+	}
 	def := ""
 	if len(p.Disks) == 1 {
 		def = p.Disks[0].Device
@@ -191,7 +216,7 @@ func (i *installer) install() error {
 	defer os.RemoveAll(tmp)
 	repo := filepath.Join(tmp, "vex")
 	m := onboard.NewMachine{Name: name, Users: []string{user}, Disk: disk, Probe: p, StateVersion: "25.05"}
-	if err := i.writeRepo(repo, m, user, zone, kb.Layout, desktop); err != nil {
+	if err := i.writeRepo(repo, m, user, zone, kb.Layout, desktop, modules); err != nil {
 		return err
 	}
 	i.ui.done("config", "Configuration written", "")
@@ -255,7 +280,7 @@ func (i *installer) install() error {
 		sDim.Render("Then, in a terminal:"),
 		"cd ~/vex",
 		"vex ls -a        " + sDim.Render("everything you can turn on"),
-		"vex add gaming   " + sDim.Render("turn something on"),
+		"vex add <module> " + sDim.Render("turn something on"),
 		"vex apply        " + sDim.Render("build it and switch to it"),
 		""}, cGreen))
 	return nil
@@ -322,6 +347,45 @@ func (i *installer) askKeyboard() (onboard.Keyboard, error) {
 	return onboard.Keyboard{}, fmt.Errorf("no keyboard layout %q", v)
 }
 
+// askModules asks what else to turn on. gui: there is a desktop.
+func (i *installer) askModules(p onboard.Probe, gui bool) ([]string, error) {
+	if v, ok := i.flag["modules"]; ok {
+		var out []string
+		for _, name := range strings.Split(v, ",") {
+			switch name = strings.TrimSpace(name); {
+			case name == "" || name == "none":
+			case fleetOnly(name):
+				return nil, fmt.Errorf("--modules: %s can't be used outside a fleet", name)
+			case name == "desktop":
+				return nil, errors.New("--modules: choose the desktop with --desktop")
+			default:
+				out = append(out, name)
+			}
+		}
+		return out, nil
+	}
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	var opts []option
+	var def []string
+	for _, e := range extras {
+		m := cat.Modules[e.value]
+		if m == nil || !m.Supports(p.System()) || e.gui && !gui {
+			continue
+		}
+		opts = append(opts, e.option)
+		if e.on {
+			def = append(def, e.value)
+		}
+	}
+	if i.ask.term == nil {
+		return def, nil
+	}
+	return runTicks(i.ask.term, i.out, "Extras", "What else do you want", opts, def)
+}
+
 func (i *installer) password() (string, error) {
 	if f := i.flag["password-file"]; f != "" {
 		data, err := os.ReadFile(f)
@@ -369,7 +433,7 @@ func (i *installer) askPassword() (string, error) {
 }
 
 // writeRepo writes the machine's configuration: a repo with one host.
-func (i *installer) writeRepo(repo string, m onboard.NewMachine, user, zone, layout, desktop string) error {
+func (i *installer) writeRepo(repo string, m onboard.NewMachine, user, zone, layout, desktop string, modules []string) error {
 	hardware, err := i.run.Run(nil, "nixos-generate-config", "--no-filesystems", "--show-hardware-config")
 	if err != nil {
 		return fmt.Errorf("looking at the hardware: %v", err)
@@ -382,6 +446,16 @@ func (i *installer) writeRepo(repo string, m onboard.NewMachine, user, zone, lay
 	}
 	if m.Probe.Battery {
 		m.Modules.Set("laptop", jsonx.NewObject())
+	}
+	for _, name := range modules {
+		if m.Modules.Has(name) {
+			continue
+		}
+		opts := jsonx.NewObject()
+		if name == "syncthing" { // it runs as someone
+			opts.Set("user", user)
+		}
+		m.Modules.Set(name, opts)
 	}
 	// The git module is on for everyone and needs an identity.
 	git := jsonx.NewObject()
@@ -409,6 +483,14 @@ func (i *installer) writeRepo(repo string, m onboard.NewMachine, user, zone, lay
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return err
 		}
+	}
+	// A module that doesn't exist, or can't run here or without options.
+	cat, f, err := loadFleet(repo)
+	if err != nil {
+		return err
+	}
+	for _, p := range fleet.Check(f, cat) {
+		return fmt.Errorf("%s; nothing was erased", p.Problem)
 	}
 	return nil
 }

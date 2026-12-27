@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CRBroughton/vex/cli/internal/fleet"
 )
 
 // fakeInstall plays the NixOS installer: git runs for real.
@@ -63,6 +65,8 @@ func (f *fakeInstall) did(part string) bool {
 
 func testInstaller(t *testing.T, f *fakeInstall, flags map[string]string) *installer {
 	t.Helper()
+	t.Setenv("VEX_MODULES", filepath.Join(repoRoot, "modules"))
+	t.Setenv("VEX_SCHEMA", filepath.Join(repoRoot, "schema"))
 	mnt, wifi := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(mnt, "home/ada"), 0o755)
 	os.WriteFile(filepath.Join(wifi, "Home.nmconnection"), []byte("psk=secret\n"), 0o600)
@@ -91,7 +95,7 @@ func TestInstall(t *testing.T) {
 		return string(data)
 	}
 	for rel, want := range map[string][]string{
-		"hosts/laptop/vex.json":  {`"environment": "plasma"`, `"laptop": {}`, `"ada"`},
+		"hosts/laptop/vex.json":  {`"environment": "plasma"`, `"laptop": {}`, `"browser": {}`, `"printing": {}`, `"ada"`},
 		"hosts/laptop/disk.nix":  {`"/dev/nvme0n1"`, "ESP"},
 		"hosts/laptop/extra.nix": {`"Europe/London"`, `layout = "gb"`, "systemd-boot"},
 		"users/ada/common.nix":   {"users.users.ada", "wheel"},
@@ -138,6 +142,9 @@ func TestInstallRefuses(t *testing.T) {
 		"wrong confirmation":    {probe: laptopProbe, flags: map[string]string{"wipe": "yes"}, want: "nothing was changed"},
 		"a reserved user":       {probe: laptopProbe, flags: map[string]string{"user": "root"}, want: "taken by the system"},
 		"a bad zone":            {probe: laptopProbe, flags: map[string]string{"timezone": "../etc"}, want: "not a time zone"},
+		"an unknown module":     {probe: laptopProbe, flags: map[string]string{"modules": "gamign"}, want: "unknown module"},
+		"a module with needs":   {probe: laptopProbe, flags: map[string]string{"modules": "calendar"}, want: "usersFile"},
+		"a fleet module":        {probe: laptopProbe, flags: map[string]string{"modules": "server"}, want: "outside a fleet"},
 		"a config that fails":   {probe: laptopProbe, fail: "nix eval", want: "nothing was erased"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -150,6 +157,46 @@ func TestInstallRefuses(t *testing.T) {
 				t.Fatalf("the disk was touched:\n%s", strings.Join(f.ran, "\n"))
 			}
 		})
+	}
+}
+
+func TestInstallModules(t *testing.T) {
+	for flag, want := range map[string]string{"gaming, neovim": "desktop laptop gaming neovim", "none": "desktop laptop"} {
+		i := testInstaller(t, &fakeInstall{t: t, probe: laptopProbe}, map[string]string{"modules": flag})
+		if err := i.install(); err != nil {
+			t.Fatal(err)
+		}
+		f, err := fleet.Load(filepath.Join(i.mnt, "home/ada/vex"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(fleet.ModulesOn(f.Hosts["laptop"]), " "); got != want {
+			t.Errorf("--modules=%s: %s, want %s", flag, got, want)
+		}
+	}
+	// Every module offered exists and passes the checks.
+	var all []string
+	for _, e := range extras {
+		all = append(all, e.value)
+	}
+	if err := testInstaller(t, &fakeInstall{t: t, probe: laptopProbe}, map[string]string{"modules": strings.Join(all, ",")}).install(); err != nil {
+		t.Error(err)
+	}
+	s := testInstaller(t, &fakeInstall{t: t, probe: laptopProbe}, map[string]string{"modules": "syncthing"})
+	if err := s.install(); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(s.mnt, "home/ada/vex/hosts/laptop/vex.json")); !strings.Contains(string(data), `"user": "ada"`) {
+		t.Errorf("syncthing has no user:\n%s", data)
+	}
+	// Without a desktop, nothing that needs one is offered.
+	i := testInstaller(t, &fakeInstall{t: t, probe: laptopProbe}, map[string]string{"desktop": "none"})
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(i.mnt, "home/ada/vex/hosts/laptop/vex.json"))
+	if strings.Contains(string(data), "browser") {
+		t.Errorf("a browser without a desktop:\n%s", data)
 	}
 }
 

@@ -170,6 +170,9 @@ inputs.nixpkgs.lib.nixosSystem {
       {
         system.stateVersion = stateVersion';
 
+        # pkgs.vscode-marketplace, for vex.vscode (as in mk-user.nix).
+        nixpkgs.overlays = [ inputs.nix-vscode-extensions.overlays.default ];
+
         home-manager = {
           useGlobalPkgs = true;
           useUserPackages = true;

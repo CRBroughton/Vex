@@ -34,6 +34,8 @@ Vex takes a few minutes to download, then asks for:
 - your time zone, such as `Europe/London`;
 - a desktop: **plasma** (closest to Windows), **gnome** (a little like macOS)
   or **niri** (tiling windows, mostly from the keyboard);
+- what else you want: a browser, printing, gaming and so on. Press `space` to
+  tick and `enter` to go on; you can change all of it later;
 - the disk to install to.
 
 Nothing is erased until you type the computer's name to confirm. The
@@ -49,8 +51,7 @@ Log in, open a terminal, and go to your configuration:
 ```bash
 cd ~/vex
 vex ls -a        # everything you can turn on
-vex add browser  # a web browser
-vex add gaming   # Steam, and what games need
+vex add gaming   # Steam, and what games need (if you didn't tick it)
 vex apply        # build it, show what changes, switch to it
 ```
 
