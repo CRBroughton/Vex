@@ -2,6 +2,7 @@
   config,
   lib,
   inputs,
+  pkgs,
   ...
 }:
 
@@ -19,6 +20,9 @@ in
     programs.noctalia = {
       enable = true;
       systemd.enable = true;
+      # nixpkgs' build, from cache.nixos.org. The flake's own is compiled on
+      # the machine, which takes more memory than a small one has.
+      package = lib.mkOverride 900 pkgs.noctalia;
 
       settings = {
         wallpaper.default.path = "${config.vex.desktop.wallpaper}";
