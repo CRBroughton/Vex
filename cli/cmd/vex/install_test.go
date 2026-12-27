@@ -20,6 +20,8 @@ type fakeInstall struct {
 	ran    []string
 	shadow string // what chpasswd was given
 	fail   string // a command that fails
+
+	failWith string // its error
 }
 
 const laptopProbe = "boot=uefi\narch=x86_64\ncpus=8\nmemory=16\ndisk=/dev/nvme0n1 512110190592\ndisk=/dev/sdb 64000000000\nbattery=yes\nnixos=yes\nos=NixOS 26.11\niface=wlan0\ninstaller=yes\nbootdisk=/dev/sdb\n"
@@ -44,7 +46,7 @@ func (f *fakeInstall) Run(stdin []byte, name string, args ...string) ([]byte, er
 	case strings.HasSuffix(cmd, "-c chpasswd"):
 		f.shadow = string(stdin)
 		return nil, nil
-	case name == "loadkeys", name == "nixos-enter":
+	case name == "loadkeys", name == "nixos-enter", name == "fallocate", name == "chmod", name == "mkswap", name == "swapon", name == "swapoff", name == "rm":
 		return nil, nil
 	}
 	return nil, errors.New("unexpected: " + cmd)
@@ -54,7 +56,7 @@ func (f *fakeInstall) Stream(name string, args ...string) error {
 	cmd := name + " " + strings.Join(args, " ")
 	f.ran = append(f.ran, cmd)
 	if f.fail != "" && strings.HasPrefix(cmd, f.fail) {
-		return errors.New("failed")
+		return errors.New("failed" + f.failWith)
 	}
 	return nil
 }
@@ -117,6 +119,19 @@ func TestInstall(t *testing.T) {
 	if exec.Command("grep", "-r", "hunter2", repo).Run() == nil {
 		t.Error("the password is in the repo")
 	}
+	// Swap is on for the install only, and off before the disk is formatted.
+	order := strings.Join(f.ran, "\n")
+	last := -1
+	for _, c := range []string{"swapoff", "/format \n", "fallocate -l 8G", "\nswapon", "nixos-install"} {
+		at := strings.Index(order[last+1:], c)
+		if at < 0 {
+			t.Fatalf("%q missing or out of order:\n%s", c, order)
+		}
+		last += 1 + at
+	}
+	if !strings.Contains(order[last:], "swapoff") || !strings.Contains(order[last:], "rm -f") {
+		t.Errorf("swap left behind:\n%s", order)
+	}
 	if !f.did("loadkeys uk") {
 		t.Error("the keyboard was not set before the password")
 	}
@@ -157,6 +172,17 @@ func TestInstallRefuses(t *testing.T) {
 				t.Fatalf("the disk was touched:\n%s", strings.Join(f.ran, "\n"))
 			}
 		})
+	}
+}
+
+func TestInstallOutOfMemory(t *testing.T) {
+	f := &fakeInstall{t: t, probe: laptopProbe, fail: "nixos-install", failWith: "exit status 137"}
+	err := testInstaller(t, f, nil).install()
+	if err == nil || !strings.Contains(err.Error(), "ran out of memory") {
+		t.Fatalf("got %v", err)
+	}
+	if last := f.ran[len(f.ran)-1]; !strings.HasPrefix(last, "rm -f") {
+		t.Errorf("swap left on after a failure: %s", last)
 	}
 }
 

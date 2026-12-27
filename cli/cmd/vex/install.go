@@ -237,13 +237,22 @@ func (i *installer) install() error {
 	}
 	i.ui.done("check", "Configuration checked", "")
 
+	// Left by an install that was cut off, it would keep the disk busy.
+	i.swapOff()
 	if err := i.run.Stream(format); err != nil {
 		return fmt.Errorf("formatting %s failed: %v", disk, err)
 	}
 	i.ui.done("disk", disk+" formatted", "")
+	// The installer runs from memory and has no swap: a big configuration
+	// would run out. Without it, go on and hope.
+	defer i.swapOff()
+	i.swapOn(p, disk)
 	if err := i.run.Stream("nixos-install", "--root", i.mnt, "--flake", flake+"#"+name, "--no-root-password",
 		"--option", "extra-substituters", "https://nix-community.cachix.org",
 		"--option", "extra-trusted-public-keys", "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="); err != nil {
+		if strings.Contains(err.Error(), "137") || strings.Contains(err.Error(), "killed") {
+			return errors.New("the computer ran out of memory while installing. The disk is erased; run vex install again with fewer extras ticked, and add them after with vex add")
+		}
 		return fmt.Errorf("installing failed: %v. The disk is erased; run vex install again to start over", err)
 	}
 	i.ui.done("install", "NixOS installed", "")
@@ -262,6 +271,7 @@ func (i *installer) install() error {
 		return fmt.Errorf("saving the configuration: %v", err)
 	}
 	i.ui.done("home", "Configuration saved to ~/vex", "")
+	i.swapOff()
 
 	n, err := i.copyWifi()
 	switch {
@@ -284,6 +294,36 @@ func (i *installer) install() error {
 		"vex apply        " + sDim.Render("build it and switch to it"),
 		""}, cGreen))
 	return nil
+}
+
+func (i *installer) swapFile() string { return filepath.Join(i.mnt, ".vex-install-swap") }
+
+// swapOn gives the install swap space on the new disk: 8 GB, or less on a
+// small one. The new system never sees it.
+func (i *installer) swapOn(p onboard.Probe, disk string) {
+	gb := int64(8)
+	for _, d := range p.Disks {
+		if d.Device == disk {
+			gb = min(gb, d.Bytes/1e9/8)
+		}
+	}
+	if gb < 1 {
+		return
+	}
+	f := i.swapFile()
+	for _, cmd := range [][]string{
+		{"fallocate", "-l", fmt.Sprintf("%dG", gb), f}, {"chmod", "600", f}, {"mkswap", f}, {"swapon", f},
+	} {
+		if _, err := i.run.Run(nil, cmd[0], cmd[1:]...); err != nil {
+			return
+		}
+	}
+}
+
+// swapOff undoes swapOn; it may run when there is none.
+func (i *installer) swapOff() {
+	_, _ = i.run.Run(nil, "swapoff", i.swapFile())
+	_, _ = i.run.Run(nil, "rm", "-f", i.swapFile())
 }
 
 // askValid asks until the answer is good; one given as a flag gets no

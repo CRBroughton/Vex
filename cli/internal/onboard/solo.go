@@ -43,6 +43,9 @@ func (m NewMachine) SoloNix(timeZone, layout string) []byte {
 		b.WriteString("  boot.loader.grub.enable = true;\n")
 	}
 	fmt.Fprintf(&b, `
+  # Compressed swap in memory, so that vex apply fits on a small computer.
+  zramSwap.enable = true;
+
   time.timeZone = %q;
   services.xserver.xkb.layout = %q;
   console.useXkbConfig = true;
