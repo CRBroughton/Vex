@@ -4,6 +4,7 @@
   "stateVersion": "25.05",
   "users": ["ada"],
   "modules": {
+    "vscode": {},
     "desktop": {},
     "tailscale": {},
     "agent": {
