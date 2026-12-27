@@ -72,7 +72,8 @@ git init -q && git add -A
 for host in server desktop; do
   nix build ".#nixosConfigurations.$host.config.system.build.toplevel" --dry-run \
     --option allow-import-from-derivation false \
-    --override-input vex "git+file://$repo" --no-write-lock-file 2>/dev/null
+    --override-input vex "git+file://$repo" --no-write-lock-file 2>"$tmp/err" ||
+    { cat "$tmp/err" >&2; fail "$host does not build"; }
 done
 pass "server and desktop build (dry run)"
 
