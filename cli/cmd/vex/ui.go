@@ -28,7 +28,8 @@ type ui struct {
 
 	mu      sync.Mutex
 	steps   []*uiStep
-	drawn   int // lines of the step list on screen
+	drawn   int  // lines of the step list on screen
+	ended   bool // finish has run: what is on screen stays
 	frame   int
 	tail    string // latest line of a long command
 	log     *os.File
@@ -465,7 +466,11 @@ func (u *ui) finish(err error) {
 	}
 	u.tail = ""
 	u.save(true, err)
-	u.redraw()
+	// A second finish would draw over what was printed since the first.
+	if !u.ended {
+		u.redraw()
+	}
+	u.ended = true
 	for _, w := range u.warnings {
 		fmt.Fprint(u.out, "\n"+box("⚠  Do this by hand", wrap(w, 70), cAmber))
 	}
