@@ -1,0 +1,29 @@
+{
+  "name": "openrct2",
+  "description": "OpenRCT2: an engine for RollerCoaster Tycoon 1 and 2",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable OpenRCT2, an open-source engine for RollerCoaster Tycoon 1 and 2 (you need RCT2's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The openrct2 package to use.",
+        "x-nix-default": "pkgs.openrct2",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}

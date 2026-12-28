@@ -1,7 +1,7 @@
 # vex.gog and vex.openmw on plain NixOS machines (vex.lib.machine, no
 # fleet): vex-gog lists the user's library, downloads, unpacks, and sets up
-# Morrowind, Diablo, Dragon Age: Origins and Locomotion. GOG, the installer,
-# the menu, DevilutionX, Paragon and OpenLoco are stand-ins;
+# games that have an engine module. GOG, the installer, the menu, DevilutionX,
+# Paragon, OpenLoco and OpenRCT2 are stand-ins;
 # openmw-iniimporter is the real one.
 #
 #   nix build .#checks.x86_64-linux.gog -L
@@ -78,6 +78,8 @@ let
 
   openloco = pkgs.writeShellScriptBin "OpenLoco" ''touch "$HOME/openloco-played"'';
 
+  openrct2 = pkgs.writeShellScriptBin "openrct2" ''touch "$HOME/openrct2-played"'';
+
   # Says what Proton was asked to do.
   steam.buildRuntimeEnv =
     args:
@@ -114,8 +116,11 @@ let
               })
             ];
             system.stateVersion = "25.05";
-            vex.paragon.package = paragon;
-            vex.openloco.package = openloco;
+            vex = {
+              paragon.package = paragon;
+              openloco.package = openloco;
+              openrct2.package = openrct2;
+            };
           }
           (self.lib.machine (builtins.toFile "vex.json" (builtins.toJSON { inherit modules; })))
         ];
@@ -142,6 +147,10 @@ let
   withOpenloco = vexGog {
     gog.proton = true;
     openloco = { };
+  };
+  withOpenrct2 = vexGog {
+    gog.proton = true;
+    openrct2 = { };
   };
   withOpengl = vexGog {
     gog.proton = true;
@@ -194,10 +203,10 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== tab completion does not ask GOG"
     fresh complete
-    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins morrowind " ] || fail "names without a library"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe " ] || fail "names without a library"
     [ ! -e "$HOME/args" ] || fail "asked GOG"
     vex-gog list > /dev/null
-    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins fallout_game morrowind stardew_valley " ] || fail "names"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins fallout_game morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe stardew_valley " ] || fail "names"
     done=$(fish -c 'source ${withOpenmw}/share/fish/vendor_completions.d/vex-gog.fish; complete -C "vex-gog install st"')
     [ "$done" = stardew_valley ] || fail "fish: $done"
     done=$(${pkgs.lib.getExe pkgs.bashInteractive} -c '
@@ -380,6 +389,29 @@ pkgs.runCommand "vex-gog-test"
     ${withOpenloco}/bin/vex-gog play chris_sawyers_locomotion
     [ -e "$HOME/openloco-played" ] && [ ! -e "$HOME/played" ] || fail "not OpenLoco"
     ${withProton}/bin/vex-gog play chris_sawyers_locomotion
+    [ -e "$HOME/played" ] || fail "not Proton with the module off"
+
+    echo "== RollerCoaster Tycoon 1 and 2: both on OpenRCT2, told where each is"
+    fresh "rct's & co"
+    ${withOpenrct2}/bin/vex-gog install rollercoaster_tycoon_2 && fail "set up without the game's files"
+    ${withOpenrct2}/bin/vex-gog install rollercoaster_tycoon_deluxe && fail "set up without the game's files"
+    two=$HOME/$games/rollercoaster_tycoon_2
+    one=$HOME/$games/rollercoaster_tycoon_deluxe
+    mkdir -p "$two/Data" "$one/Data"
+    touch "$two/Data/g1.dat" "$one/Data/CSG1.DAT"
+    ini=$HOME/.config/OpenRCT2/config.ini
+    ${withOpenrct2}/bin/vex-gog setup rollercoaster_tycoon_2
+    printf '[general]\ngame_path = "%s"\n' "$two" | diff - "$ini" || fail "OpenRCT2 does not know where RCT2 is"
+    printf '[general]\nautosave = 3\nrct1_path = ""\ngame_path = "/mine"\n\n[interface]\nx = 1\n' > "$ini"
+    ${withOpenrct2}/bin/vex-gog setup rollercoaster_tycoon_deluxe
+    ${withOpenrct2}/bin/vex-gog setup rollercoaster_tycoon_2
+    printf '[general]\nrct1_path = "%s"\nautosave = 3\ngame_path = "/mine"\n\n[interface]\nx = 1\n' "$one" | diff - "$ini" || fail "settings lost"
+    for one in rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe; do
+      ${withOpenrct2}/bin/vex-gog play $one
+      [ -e "$HOME/openrct2-played" ] && [ ! -e "$HOME/played" ] || fail "$one not on OpenRCT2"
+      rm "$HOME/openrct2-played"
+    done
+    ${withProton}/bin/vex-gog play rollercoaster_tycoon_2
     [ -e "$HOME/played" ] || fail "not Proton with the module off"
 
     echo "== openmw off: unpacked, and set up once it is on"

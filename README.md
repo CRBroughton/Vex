@@ -616,7 +616,7 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`, Locomotion with `vex.openloco`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`, Locomotion with `vex.openloco`, RollerCoaster Tycoon with `vex.openrct2`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -688,6 +688,17 @@ Saves, mods and settings are in `~/Documents/BioWare/Dragon Age`. They are not s
 | `vex.openloco.package` | package | `pkgs.openloco`, 26.12 or newer | Which build of it (Nix only). |
 
 Saves and settings are in `~/.config/OpenLoco`. Where nixpkgs has an older OpenLoco, Vex builds 26.12 instead, which takes a few minutes.
+
+### OpenRCT2 (`vex.openrct2`) — NixOS
+
+[OpenRCT2](https://openrct2.io), an open-source engine for RollerCoaster Tycoon 1 and 2, with multiplayer. You need RollerCoaster Tycoon 2: with `vex.gog` on, `vex-gog install rollercoaster_tycoon_2` gets it from GOG, and `vex-gog play rollercoaster_tycoon_2` starts it. If you have the first game too, `vex-gog install rollercoaster_tycoon_deluxe` adds its parks and scenery; it does not play without the second. If you installed either before turning this on, run `vex-gog setup` with its name. For a copy from elsewhere, run `openrct2`: it finds Steam's, and asks where any other is.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.openrct2.enable` | bool | `false` | OpenRCT2. |
+| `vex.openrct2.package` | package | `pkgs.openrct2` | Which build of it (Nix only). |
+
+Saves and settings are in `~/.config/OpenRCT2`.
 
 ### Starsector (`vex.starsector`) — NixOS, x86_64
 
