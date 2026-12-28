@@ -1,7 +1,8 @@
 # vex.gog and vex.openmw on plain NixOS machines (vex.lib.machine, no
 # fleet): vex-gog lists the user's library, downloads, unpacks, and sets up
-# Morrowind, Diablo and Dragon Age: Origins. GOG, the installer, the menu,
-# DevilutionX and Paragon are stand-ins; openmw-iniimporter is the real one.
+# Morrowind, Diablo, Dragon Age: Origins and Locomotion. GOG, the installer,
+# the menu, DevilutionX, Paragon and OpenLoco are stand-ins;
+# openmw-iniimporter is the real one.
 #
 #   nix build .#checks.x86_64-linux.gog -L
 { pkgs, self }:
@@ -75,6 +76,8 @@ let
 
   paragon = pkgs.writeShellScriptBin "paragon" ''echo "$PARAGON_GAME" > "$HOME/paragon-played"'';
 
+  openloco = pkgs.writeShellScriptBin "OpenLoco" ''touch "$HOME/openloco-played"'';
+
   # Says what Proton was asked to do.
   steam.buildRuntimeEnv =
     args:
@@ -104,6 +107,7 @@ let
                   fzf
                   steam
                   devilutionx
+                  openloco
                   ;
                 lgogdownloader = lgogdownloader // {
                   version = "3.21";
@@ -134,6 +138,10 @@ let
   withParagon = vexGog {
     gog.proton = true;
     paragon = { };
+  };
+  withOpenloco = vexGog {
+    gog.proton = true;
+    openloco = { };
   };
   withOpengl = vexGog {
     gog.proton = true;
@@ -186,10 +194,10 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== tab completion does not ask GOG"
     fresh complete
-    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo dragon_age_origins morrowind " ] || fail "names without a library"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins morrowind " ] || fail "names without a library"
     [ ! -e "$HOME/args" ] || fail "asked GOG"
     vex-gog list > /dev/null
-    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo dragon_age_origins fallout_game morrowind stardew_valley " ] || fail "names"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins fallout_game morrowind stardew_valley " ] || fail "names"
     done=$(fish -c 'source ${withOpenmw}/share/fish/vendor_completions.d/vex-gog.fish; complete -C "vex-gog install st"')
     [ "$done" = stardew_valley ] || fail "fish: $done"
     done=$(${pkgs.lib.getExe pkgs.bashInteractive} -c '
@@ -349,6 +357,29 @@ pkgs.runCommand "vex-gog-test"
     ${withParagon}/bin/vex-gog play dragon_age_origins
     [ "$(cat "$HOME/paragon-played")" = "$dir" ] && [ ! -e "$HOME/played" ] || fail "not Paragon with GOG's copy"
     ${withProton}/bin/vex-gog play dragon_age_origins
+    [ -e "$HOME/played" ] || fail "not Proton with the module off"
+
+    echo "== Locomotion: on OpenLoco rather than Proton, told where the game is"
+    fresh "loco's & co"
+    ${withOpenloco}/bin/vex-gog install chris_sawyers_locomotion && fail "set up without the game's files"
+    dir=$HOME/$games/chris_sawyers_locomotion
+    mkdir -p "$dir/Data"
+    touch "$dir/Data/g1.DAT"
+    yml=$HOME/.config/OpenLoco/openloco.yml
+    line="loco_install_path: '$(sed "s/'/&&/g" <<< "$dir")'"
+    ${withOpenloco}/bin/vex-gog setup chris_sawyers_locomotion
+    diff - "$yml" <<< "$line" || fail "OpenLoco does not know where the game is"
+    printf 'loco_install_path: ""\naudio:\n  masterVolume: 5' > "$yml"
+    ${withOpenloco}/bin/vex-gog setup chris_sawyers_locomotion
+    printf 'audio:\n  masterVolume: 5\n%s\n' "$line" | diff - "$yml" || fail "settings lost"
+    for mine in /mine '"/my games"'; do
+      echo "loco_install_path: $mine" > "$yml"
+      ${withOpenloco}/bin/vex-gog setup chris_sawyers_locomotion
+      [ "$(cat "$yml")" = "loco_install_path: $mine" ] || fail "another copy's directory replaced"
+    done
+    ${withOpenloco}/bin/vex-gog play chris_sawyers_locomotion
+    [ -e "$HOME/openloco-played" ] && [ ! -e "$HOME/played" ] || fail "not OpenLoco"
+    ${withProton}/bin/vex-gog play chris_sawyers_locomotion
     [ -e "$HOME/played" ] || fail "not Proton with the module off"
 
     echo "== openmw off: unpacked, and set up once it is on"

@@ -616,7 +616,7 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`, Locomotion with `vex.openloco`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -677,6 +677,17 @@ Its licence counts as unfree, so a machine that uses `vex.lib.machine` has to al
 | `vex.paragon.package` | package | its own Linux release | Which build of it (Nix only). |
 
 Saves, mods and settings are in `~/Documents/BioWare/Dragon Age`. They are not shared with the original game under Proton, which keeps its own. To play the original instead, turn this off and `vex.gog.proton` on.
+
+### OpenLoco (`vex.openloco`) — NixOS
+
+[OpenLoco](https://openloco.io), an open-source engine for Chris Sawyer's Locomotion. You need the game: with `vex.gog` on, `vex-gog install chris_sawyers_locomotion` gets it from GOG, and `vex-gog play chris_sawyers_locomotion` starts it. If you installed the game before turning this on, run `vex-gog setup chris_sawyers_locomotion`. For a copy from elsewhere, run `OpenLoco`: it finds Steam's and Heroic's, and asks where any other is.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.openloco.enable` | bool | `false` | OpenLoco. |
+| `vex.openloco.package` | package | `pkgs.openloco` | Which build of it (Nix only). |
+
+Saves and settings are in `~/.config/OpenLoco`.
 
 ### Starsector (`vex.starsector`) — NixOS, x86_64
 

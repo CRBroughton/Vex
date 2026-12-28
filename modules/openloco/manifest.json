@@ -1,0 +1,29 @@
+{
+  "name": "openloco",
+  "description": "OpenLoco: an engine for Chris Sawyer's Locomotion",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable OpenLoco, an open-source engine for Chris Sawyer's Locomotion (you need the game's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The openloco package to use.",
+        "x-nix-default": "pkgs.openloco",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}
