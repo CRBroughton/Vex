@@ -714,6 +714,17 @@ Unpack mods into `~/.local/share/starsector/mods`, then tick them in the game's 
 
 It is unfree, so a machine that uses `vex.lib.machine` has to allow it (`nixpkgs.config.allowUnfree`).
 
+### Unciv (`vex.unciv`) — NixOS
+
+[Unciv](https://github.com/yairm210/Unciv), a free remake of Civilization V with simple 2D graphics, multiplayer and mods. It needs no other game's files. Start it from the desktop menu or with `unciv`.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.unciv.enable` | bool | `false` | Unciv. |
+| `vex.unciv.package` | package | `pkgs.unciv` | Which build of it (Nix only). |
+
+Saves, mods and settings are in `~/.local/share/Unciv`, wherever it is started from.
+
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 
 | Option | Type | Default | Description |

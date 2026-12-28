@@ -198,6 +198,13 @@ let
         memory = 6;
       })
       && builtins.elem "starsector" (game { }).vex.contrib.unfree.packages;
+    unciv =
+      let
+        s = (plain [ (machine { unciv = { }; }) ]).config;
+      in
+      builtins.any (
+        p: vex.inputs.nixpkgs.lib.hasPrefix "unciv" (p.name or "")
+      ) s.environment.systemPackages;
     virtualisation =
       c.virtualisation.libvirtd.enable
       && c.programs.virt-manager.enable

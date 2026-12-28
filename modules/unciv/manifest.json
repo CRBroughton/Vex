@@ -1,0 +1,27 @@
+{
+  "name": "unciv",
+  "description": "Unciv: a free remake of Civilization V",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Unciv, a free remake of Civilization V.",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The unciv package to use.",
+        "x-nix-default": "pkgs.unciv",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}
