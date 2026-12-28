@@ -1,0 +1,35 @@
+{
+  "name": "starsector",
+  "description": "Starsector: a space combat and trading game",
+  "platforms": [
+    "x86_64-linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "unfree"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Starsector, a space combat and trading game (you need an activation code).",
+        "type": "boolean"
+      },
+      "memory": {
+        "default": 2,
+        "description": "Memory for the game, in GB. Many or large mods need 4 or more.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "package": {
+        "description": "The starsector package to use. Another one ignores `memory`.",
+        "x-nix-default": "pkgs.callPackage ../../pkgs/starsector { inherit (cfg) memory; }",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}
