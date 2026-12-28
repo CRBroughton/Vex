@@ -616,7 +616,7 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -666,6 +666,17 @@ An engine for Diablo and Hellfire. You need the game: with `vex.gog` on, `vex-go
 | `vex.devilutionx.package` | package | `pkgs.devilutionx` | Which build of it (Nix only). |
 
 Its licence counts as unfree, so a machine that uses `vex.lib.machine` has to allow it (`nixpkgs.config.allowUnfree`). There is no ready-made build: it compiles for a few minutes.
+
+### Paragon (`vex.paragon`) — NixOS, x86_64
+
+[DAOParagonEngine](https://github.com/Whocares66-Dev/DAOParagonEngine), an engine for Dragon Age: Origins with ultrawide, controller and mod support. It is young (its releases are marked as previews) and has known crashes: save often. You need the game: with `vex.gog` on, `vex-gog install dragon_age_origins` gets it from GOG (a 23 GB download, 37 GB unpacked, and room for both while it unpacks), and `vex-gog play dragon_age_origins` starts it. If you installed the game before turning this on, run `vex-gog setup dragon_age_origins`. Copies from Steam and Heroic are found without that; for any other, run `paragon-launcher`, which has the display settings too.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.paragon.enable` | bool | `false` | Paragon. |
+| `vex.paragon.package` | package | its own Linux release | Which build of it (Nix only). |
+
+Saves, mods and settings are in `~/Documents/BioWare/Dragon Age`. They are not shared with the original game under Proton, which keeps its own. To play the original instead, turn this off and `vex.gog.proton` on.
 
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 

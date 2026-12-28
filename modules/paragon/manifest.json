@@ -1,0 +1,29 @@
+{
+  "name": "paragon",
+  "description": "Paragon: a young engine for Dragon Age: Origins",
+  "platforms": [
+    "x86_64-linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Paragon, a young open-source engine for Dragon Age: Origins (you need the game's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The paragon package to use.",
+        "x-nix-default": "pkgs.callPackage ../../pkgs/paragon { }",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}

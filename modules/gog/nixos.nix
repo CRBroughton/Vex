@@ -34,6 +34,7 @@ let
         runtimeInputs = [
           pkgs.coreutils
           pkgs.findutils
+          pkgs.gnugrep
           pkgs.gnused
         ];
         text = game.setup;
