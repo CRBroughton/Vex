@@ -177,6 +177,27 @@ let
       && c.programs.gamemode.enable
       && c.programs.gamescope.enable
       && builtins.elem "steam" c.vex.contrib.unfree.packages;
+    starsector =
+      let
+        game =
+          memory:
+          (hostWith {
+            vex.starsector = {
+              enable = true;
+            }
+            // memory;
+          }).config;
+        found =
+          s:
+          builtins.head (builtins.filter (p: (p.pname or "") == "starsector") s.environment.systemPackages);
+        patched = s: vex.inputs.nixpkgs.lib.hasInfix "-Xmx6g" (found s).postPatch;
+      in
+      builtins.compareVersions (found (game { })).version "0.98.5a" >= 0
+      && !(patched (game { }))
+      && patched (game {
+        memory = 6;
+      })
+      && builtins.elem "starsector" (game { }).vex.contrib.unfree.packages;
     virtualisation =
       c.virtualisation.libvirtd.enable
       && c.programs.virt-manager.enable

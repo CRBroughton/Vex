@@ -678,6 +678,20 @@ Its licence counts as unfree, so a machine that uses `vex.lib.machine` has to al
 
 Saves, mods and settings are in `~/Documents/BioWare/Dragon Age`. They are not shared with the original game under Proton, which keeps its own. To play the original instead, turn this off and `vex.gog.proton` on.
 
+### Starsector (`vex.starsector`) — NixOS, x86_64
+
+[Starsector](https://fractalsoftworks.com), a space combat and trading game. It is sold by its authors, not on GOG or Steam: Vex downloads the game (about 280 MB), and it asks for the activation code from your order email when it first starts. Start it from the desktop menu or with `starsector`.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.starsector.enable` | bool | `false` | Starsector. |
+| `vex.starsector.memory` | int | `2` | Memory for the game, in GB. Many or large mods need 4 or more. |
+| `vex.starsector.package` | package | nixpkgs' build, 0.98.5a or newer | Which build of it (Nix only). |
+
+Unpack mods into `~/.local/share/starsector/mods`, then tick them in the game's launcher. Saves and screenshots are in `~/.local/share/starsector` too.
+
+It is unfree, so a machine that uses `vex.lib.machine` has to allow it (`nixpkgs.config.allowUnfree`).
+
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 
 | Option | Type | Default | Description |
