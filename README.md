@@ -685,9 +685,9 @@ Saves, mods and settings are in `~/Documents/BioWare/Dragon Age`. They are not s
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `vex.openloco.enable` | bool | `false` | OpenLoco. |
-| `vex.openloco.package` | package | `pkgs.openloco` | Which build of it (Nix only). |
+| `vex.openloco.package` | package | `pkgs.openloco`, 26.12 or newer | Which build of it (Nix only). |
 
-Saves and settings are in `~/.config/OpenLoco`.
+Saves and settings are in `~/.config/OpenLoco`. Where nixpkgs has an older OpenLoco, Vex builds 26.12 instead, which takes a few minutes.
 
 ### Starsector (`vex.starsector`) — NixOS, x86_64
 
