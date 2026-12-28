@@ -616,7 +616,7 @@ CUPS, with network printers found by themselves. Most printers from the last ten
 
 ### GOG games (`vex.gog`) — NixOS
 
-`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`, Locomotion with `vex.openloco`, RollerCoaster Tycoon with `vex.openrct2`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
+`vex-gog` downloads, unpacks and starts games you own on GOG. Your library comes from your GOG account; nothing about it goes in your config. A game whose engine is a Vex module (Morrowind with `vex.openmw`, Diablo with `vex.devilutionx`, Dragon Age: Origins with `vex.paragon`, Locomotion with `vex.openloco`, RollerCoaster Tycoon with `vex.openrct2`, Caesar III with `vex.augustus`) runs on that. Other games are Windows ones: they run with Proton when `vex.gog.proton` is on; otherwise `vex-gog` can only unpack them, and asks before downloading.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -699,6 +699,17 @@ Saves and settings are in `~/.config/OpenLoco`. Where nixpkgs has an older OpenL
 | `vex.openrct2.package` | package | `pkgs.openrct2` | Which build of it (Nix only). |
 
 Saves and settings are in `~/.config/OpenRCT2`.
+
+### Augustus (`vex.augustus`) — NixOS
+
+[Augustus](https://github.com/Keriew/augustus), an open-source engine for Caesar III, with widescreen, zoom, and gameplay additions such as roadblocks. You need the game: with `vex.gog` on, `vex-gog install caesar_3` gets it from GOG, and `vex-gog play caesar_3` starts it. If you installed the game before turning this on, run `vex-gog setup caesar_3`. For a copy from elsewhere, run `augustus`: it asks where the game is.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.augustus.enable` | bool | `false` | Augustus. |
+| `vex.augustus.package` | package | `pkgs.augustus` | Which build of it (Nix only). |
+
+Saves are kept with the game's files, in `~/.local/share/gog/caesar_3`: copy them out before `vex-gog uninstall caesar_3`, which deletes them.
 
 ### Starsector (`vex.starsector`) — NixOS, x86_64
 

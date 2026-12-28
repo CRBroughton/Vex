@@ -1,0 +1,29 @@
+{
+  "name": "augustus",
+  "description": "Augustus: an engine for Caesar III",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [
+    "gog"
+  ],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable Augustus, an open-source engine for Caesar III (you need the game's files).",
+        "type": "boolean"
+      },
+      "package": {
+        "description": "The augustus package to use.",
+        "x-nix-default": "pkgs.augustus",
+        "x-nix-only": true,
+        "x-nix-type": "package"
+      }
+    },
+    "type": "object"
+  }
+}

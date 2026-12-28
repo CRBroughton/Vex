@@ -1,7 +1,7 @@
 # vex.gog and vex.openmw on plain NixOS machines (vex.lib.machine, no
 # fleet): vex-gog lists the user's library, downloads, unpacks, and sets up
 # games that have an engine module. GOG, the installer, the menu, DevilutionX,
-# Paragon, OpenLoco and OpenRCT2 are stand-ins;
+# Paragon, OpenLoco, OpenRCT2 and Augustus are stand-ins;
 # openmw-iniimporter is the real one.
 #
 #   nix build .#checks.x86_64-linux.gog -L
@@ -80,6 +80,8 @@ let
 
   openrct2 = pkgs.writeShellScriptBin "openrct2" ''touch "$HOME/openrct2-played"'';
 
+  augustus = pkgs.writeShellScriptBin "augustus" ''touch "$HOME/augustus-played"'';
+
   # Says what Proton was asked to do.
   steam.buildRuntimeEnv =
     args:
@@ -118,6 +120,7 @@ let
             system.stateVersion = "25.05";
             vex = {
               paragon.package = paragon;
+              augustus.package = augustus;
               openloco.package = openloco;
               openrct2.package = openrct2;
             };
@@ -151,6 +154,10 @@ let
   withOpenrct2 = vexGog {
     gog.proton = true;
     openrct2 = { };
+  };
+  withAugustus = vexGog {
+    gog.proton = true;
+    augustus = { };
   };
   withOpengl = vexGog {
     gog.proton = true;
@@ -203,10 +210,10 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== tab completion does not ask GOG"
     fresh complete
-    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe " ] || fail "names without a library"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "caesar_3 chris_sawyers_locomotion diablo dragon_age_origins morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe " ] || fail "names without a library"
     [ ! -e "$HOME/args" ] || fail "asked GOG"
     vex-gog list > /dev/null
-    [ "$(vex-gog _names | tr '\n' ' ')" = "chris_sawyers_locomotion diablo dragon_age_origins fallout_game morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe stardew_valley " ] || fail "names"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "caesar_3 chris_sawyers_locomotion diablo dragon_age_origins fallout_game morrowind rollercoaster_tycoon_2 rollercoaster_tycoon_deluxe stardew_valley " ] || fail "names"
     done=$(fish -c 'source ${withOpenmw}/share/fish/vendor_completions.d/vex-gog.fish; complete -C "vex-gog install st"')
     [ "$done" = stardew_valley ] || fail "fish: $done"
     done=$(${pkgs.lib.getExe pkgs.bashInteractive} -c '
@@ -412,6 +419,22 @@ pkgs.runCommand "vex-gog-test"
       rm "$HOME/openrct2-played"
     done
     ${withProton}/bin/vex-gog play rollercoaster_tycoon_2
+    [ -e "$HOME/played" ] || fail "not Proton with the module off"
+
+    echo "== Caesar III: on Augustus rather than Proton, told where the game is"
+    fresh "caesar's & co"
+    ${withAugustus}/bin/vex-gog install caesar_3 && fail "set up without the game's files"
+    dir=$HOME/$games/caesar_3
+    touch "$dir/C3.eng"
+    file=$HOME/.local/share/augustus/augustus/data_dir.txt
+    ${withAugustus}/bin/vex-gog setup caesar_3
+    printf %s "$dir" | cmp - "$file" || fail "Augustus does not know where the game is"
+    printf /mine > "$file"
+    ${withAugustus}/bin/vex-gog setup caesar_3
+    [ "$(cat "$file")" = /mine ] || fail "another copy's directory replaced"
+    ${withAugustus}/bin/vex-gog play caesar_3
+    [ -e "$HOME/augustus-played" ] && [ ! -e "$HOME/played" ] || fail "not Augustus"
+    ${withProton}/bin/vex-gog play caesar_3
     [ -e "$HOME/played" ] || fail "not Proton with the module off"
 
     echo "== openmw off: unpacked, and set up once it is on"
