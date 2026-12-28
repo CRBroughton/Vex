@@ -1,8 +1,7 @@
 # vex.gog and vex.openmw on plain NixOS machines (vex.lib.machine, no
 # fleet): vex-gog lists the user's library, downloads, unpacks, and sets up
-# Morrowind and Diablo. GOG, the installer, the menu and DevilutionX are
-# stand-ins;
-# openmw-iniimporter is the real one.
+# Morrowind, Diablo and Dragon Age: Origins. GOG, the installer, the menu,
+# DevilutionX and Paragon are stand-ins; openmw-iniimporter is the real one.
 #
 #   nix build .#checks.x86_64-linux.gog -L
 { pkgs, self }:
@@ -74,6 +73,8 @@ let
 
   devilutionx = pkgs.writeShellScriptBin "devilutionx" ''echo "$*" > "$HOME/devilution-played"'';
 
+  paragon = pkgs.writeShellScriptBin "paragon" ''echo "$PARAGON_GAME" > "$HOME/paragon-played"'';
+
   # Says what Proton was asked to do.
   steam.buildRuntimeEnv =
     args:
@@ -110,6 +111,7 @@ let
               })
             ];
             system.stateVersion = "25.05";
+            vex.paragon.package = paragon;
           }
           (self.lib.machine (builtins.toFile "vex.json" (builtins.toJSON { inherit modules; })))
         ];
@@ -128,6 +130,10 @@ let
   withDevilutionx = vexGog {
     gog.proton = true;
     devilutionx = { };
+  };
+  withParagon = vexGog {
+    gog.proton = true;
+    paragon = { };
   };
   withOpengl = vexGog {
     gog.proton = true;
@@ -180,10 +186,10 @@ pkgs.runCommand "vex-gog-test"
 
     echo "== tab completion does not ask GOG"
     fresh complete
-    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo morrowind " ] || fail "names without a library"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo dragon_age_origins morrowind " ] || fail "names without a library"
     [ ! -e "$HOME/args" ] || fail "asked GOG"
     vex-gog list > /dev/null
-    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo fallout_game morrowind stardew_valley " ] || fail "names"
+    [ "$(vex-gog _names | tr '\n' ' ')" = "diablo dragon_age_origins fallout_game morrowind stardew_valley " ] || fail "names"
     done=$(fish -c 'source ${withOpenmw}/share/fish/vendor_completions.d/vex-gog.fish; complete -C "vex-gog install st"')
     [ "$done" = stardew_valley ] || fail "fish: $done"
     done=$(${pkgs.lib.getExe pkgs.bashInteractive} -c '
@@ -324,6 +330,25 @@ pkgs.runCommand "vex-gog-test"
     ${withDevilutionx}/bin/vex-gog play diablo
     [ -e "$HOME/devilution-played" ] && [ ! -e "$HOME/played" ] || fail "not DevilutionX"
     ${withProton}/bin/vex-gog play diablo
+    [ -e "$HOME/played" ] || fail "not Proton with the module off"
+
+    echo "== Dragon Age: on Paragon rather than Proton, from GOG's directory"
+    fresh "dragon & age"
+    ${withParagon}/bin/vex-gog install dragon_age_origins && fail "set up without the game's files"
+    dir=$HOME/$games/dragon_age_origins
+    mkdir -p "$dir/packages/core"
+    ini=$HOME/.local/share/paragon/paragon.ini
+    ${withParagon}/bin/vex-gog setup dragon_age_origins
+    printf '[Launcher]\nGameDir = %s\n' "$dir" | diff - "$ini" || fail "paragon does not know where the game is"
+    printf '[Launcher]\nBindless = Disabled\n' > "$ini"
+    ${withParagon}/bin/vex-gog setup dragon_age_origins
+    printf '[Launcher]\nGameDir = %s\nBindless = Disabled\n' "$dir" | diff - "$ini" || fail "settings lost"
+    printf '[Launcher]\nGameDir = /mine\n' > "$ini"
+    ${withParagon}/bin/vex-gog setup dragon_age_origins
+    grep -qx "GameDir = /mine" "$ini" || fail "another copy's directory replaced"
+    ${withParagon}/bin/vex-gog play dragon_age_origins
+    [ "$(cat "$HOME/paragon-played")" = "$dir" ] && [ ! -e "$HOME/played" ] || fail "not Paragon with GOG's copy"
+    ${withProton}/bin/vex-gog play dragon_age_origins
     [ -e "$HOME/played" ] || fail "not Proton with the module off"
 
     echo "== openmw off: unpacked, and set up once it is on"
