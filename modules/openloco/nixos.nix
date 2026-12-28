@@ -14,7 +14,17 @@ in
 {
   options.vex.openloco = {
     enable = lib.mkEnableOption "OpenLoco, an open-source engine for Chris Sawyer's Locomotion (you need the game's files)";
-    package = lib.mkPackageOption pkgs "openloco" { };
+    package = lib.mkOption {
+      type = lib.types.package;
+      # Older ones are 32-bit, and crash on GNOME.
+      default =
+        if lib.versionAtLeast (lib.getVersion pkgs.openloco) "26.12" then
+          pkgs.openloco
+        else
+          pkgs.callPackage ../../pkgs/openloco { };
+      defaultText = lib.literalExpression "pkgs.openloco, or 26.12 where that is older";
+      description = "The openloco package to use.";
+    };
   };
 
   config = {

@@ -19,7 +19,7 @@
       },
       "package": {
         "description": "The openloco package to use.",
-        "x-nix-default": "pkgs.openloco",
+        "x-nix-default": "pkgs.openloco, or 26.12 where that is older",
         "x-nix-only": true,
         "x-nix-type": "package"
       }

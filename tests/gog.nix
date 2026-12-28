@@ -107,7 +107,6 @@ let
                   fzf
                   steam
                   devilutionx
-                  openloco
                   ;
                 lgogdownloader = lgogdownloader // {
                   version = "3.21";
@@ -116,6 +115,7 @@ let
             ];
             system.stateVersion = "25.05";
             vex.paragon.package = paragon;
+            vex.openloco.package = openloco;
           }
           (self.lib.machine (builtins.toFile "vex.json" (builtins.toJSON { inherit modules; })))
         ];
