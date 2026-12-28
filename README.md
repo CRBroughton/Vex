@@ -669,7 +669,7 @@ Its licence counts as unfree, so a machine that uses `vex.lib.machine` has to al
 
 ### Paragon (`vex.paragon`) — NixOS, x86_64
 
-[DAOParagonEngine](https://github.com/Whocares66-Dev/DAOParagonEngine), an engine for Dragon Age: Origins with ultrawide, controller and mod support. It is young (its releases are marked as previews) and has known crashes: save often. You need the game: with `vex.gog` on, `vex-gog install dragon_age_origins` gets it from GOG, and `vex-gog play dragon_age_origins` starts it. If you installed the game before turning this on, run `vex-gog setup dragon_age_origins`. Copies from Steam and Heroic are found without that; for any other, run `paragon-launcher`, which has the display settings too.
+[DAOParagonEngine](https://github.com/Whocares66-Dev/DAOParagonEngine), an engine for Dragon Age: Origins with ultrawide, controller and mod support. It is young (its releases are marked as previews) and has known crashes: save often. You need the game: with `vex.gog` on, `vex-gog install dragon_age_origins` gets it from GOG (a 23 GB download, 37 GB unpacked, and room for both while it unpacks), and `vex-gog play dragon_age_origins` starts it. If you installed the game before turning this on, run `vex-gog setup dragon_age_origins`. Copies from Steam and Heroic are found without that; for any other, run `paragon-launcher`, which has the display settings too.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
