@@ -1,0 +1,41 @@
+{
+  "name": "games",
+  "description": "Free games: Endless Sky, Mindustry, OpenTTD, Shattered Pixel Dungeon",
+  "platforms": [
+    "linux"
+  ],
+  "optional": false,
+  "owns": [],
+  "contributes": [],
+  "options": {
+    "additionalProperties": false,
+    "properties": {
+      "enable": {
+        "default": false,
+        "description": "Whether to enable the free games switched on below.",
+        "type": "boolean"
+      },
+      "endlessSky": {
+        "default": false,
+        "description": "Whether to enable Endless Sky, space trading and combat.",
+        "type": "boolean"
+      },
+      "mindustry": {
+        "default": false,
+        "description": "Whether to enable Mindustry, factory building and tower defence.",
+        "type": "boolean"
+      },
+      "openttd": {
+        "default": false,
+        "description": "Whether to enable OpenTTD, a transport company game.",
+        "type": "boolean"
+      },
+      "shatteredPixelDungeon": {
+        "default": false,
+        "description": "Whether to enable Shattered Pixel Dungeon, a roguelike of short runs.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}

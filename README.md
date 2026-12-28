@@ -725,6 +725,20 @@ It is unfree, so a machine that uses `vex.lib.machine` has to allow it (`nixpkgs
 
 Saves, mods and settings are in `~/.local/share/Unciv`, wherever it is started from.
 
+### Free games (`vex.games`) — NixOS
+
+Games that are free and complete, each with its own switch. They need no other game's files; start them from the desktop menu.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `vex.games.enable` | bool | `false` | The games switched on below. |
+| `vex.games.endlessSky` | bool | `false` | Endless Sky: space trading and combat. |
+| `vex.games.mindustry` | bool | `false` | Mindustry: factory building and tower defence. |
+| `vex.games.openttd` | bool | `false` | OpenTTD: a transport company game. |
+| `vex.games.shatteredPixelDungeon` | bool | `false` | Shattered Pixel Dungeon: a roguelike of short runs. |
+
+In a `vex.json`: `"games": { "openttd": true, "endlessSky": true }`.
+
 ### Virtual machines (`vex.virtualisation`) — VexOS only
 
 | Option | Type | Default | Description |

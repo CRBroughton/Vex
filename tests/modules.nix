@@ -205,6 +205,12 @@ let
       builtins.any (
         p: vex.inputs.nixpkgs.lib.hasPrefix "unciv" (p.name or "")
       ) s.environment.systemPackages;
+    games =
+      let
+        s = (plain [ (machine { games.openttd = true; }) ]).config;
+        has = name: builtins.any (p: (p.pname or "") == name) s.environment.systemPackages;
+      in
+      has "openttd" && !(has "mindustry");
     virtualisation =
       c.virtualisation.libvirtd.enable
       && c.programs.virt-manager.enable
